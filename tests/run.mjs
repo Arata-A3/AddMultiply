@@ -80,7 +80,7 @@ console.log('初めて開く');
 await fresh();
 await open();
 check('エラーが出ない', errors.length === 0, errors.join(' | '));
-check('版の表示', (await ev(`document.getElementById('version').textContent`)) === 'v1.2');
+check('版の表示', (await ev(`document.getElementById('version').textContent`)) === 'v1.3');
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
 const appVer = /APP_VERSION\s*=\s*'([^']+)'/.exec(readFileSync(join(ROOT, 'js/app.js'), 'utf8'))[1];
 const vers = [...html.matchAll(/\?v=([\d.]+)/g)].map((m) => m[1]);
@@ -90,6 +90,17 @@ check('version.json と APP_VERSION が同じ', vj.version === appVer && vj.hist
 const swCache = /CACHE = '([^']+)'/.exec(readFileSync(join(ROOT, 'sw.js'), 'utf8'))[1];
 check('sw.js の保存名が版と同じ', swCache === 'addmultiply-v' + appVer, swCache);
 check('はじめは掛け算のタブが出ていない', await ev(`document.querySelector('[data-tab=l1]').hidden`));
+check('案内が出る', /因子 B/.test(await ev(`document.getElementById('guide-text').textContent`)));
+// 数が 1e10 に届くと、かけらの説明が開く
+await ev(`__am.s.n = AM.D('2e10'); __am.step()`);
+await sleep(300);
+check('段が開いたら説明を出す', await ev(`document.getElementById('dlg-layer').open && /かけら/.test(document.getElementById('layer-title').textContent)`));
+await sleep(450);
+await shot('390x844-layer');
+await click('#layer-close');
+check('説明を閉じられる', !(await ev(`document.getElementById('dlg-layer').open`)));
+check('案内がリセットを勧める', /かけらに変える/.test(await ev(`document.getElementById('guide-text').textContent`)));
+await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.render(true)`);
 
 // 2. 因子を買って数が増える
 console.log('遊ぶ');
@@ -141,7 +152,8 @@ await sleep(450);
 await click('#confirm-yes');
 await sleep(200);
 check('セーブコードを読み込める', Math.abs((await ev(`__am.s.n.log10()`)) - 42) < 0.5);
-// すべて消す
+// すべて消す。段の説明が開いていれば閉じる
+await ev(`document.querySelectorAll('dialog[open]').forEach(d => d.close())`);
 await click('#hard-reset');
 await sleep(450);
 await click('#confirm-yes');
@@ -175,11 +187,11 @@ check('括弧がない', !/[（(]/.test(all), (all.match(/.{0,15}[（(].{0,15}/)
 // 数の桁が増えても枠が動かない
 await ev(`__am.switchTab('factors')`);
 const w = [];
-for (const v of ['1', '123456', '1.23e15', '1.23e123456']) { await ev(`__am.s.n = AM.D('${v}'); __am.render(true)`); w.push(await ev(`document.getElementById('n-val').getBoundingClientRect().width`)); }
+for (const v of ['1', '123456', '1.23e15', '1.23e123456']) { await ev(`__am.s.n = AM.D('${v}'); __am.render(true)`); w.push(await ev(`document.getElementById('n-val').offsetWidth`)); }
 check('数の枠の幅が変わらない', new Set(w).size === 1, w.join(','));
 
 // 桁が行ったり来たりしても、式や因子の並びが動かない
-await ev(`__am.switchTab('factors')`);
+await ev(`Object.keys(__am.s.auto).forEach(k => __am.s.auto[k] = false); __am.switchTab('factors')`);
 const pos = [];
 for (const v of ['9.5', '12', '9.5', '1234', '9.5', '1234']) {
     await ev(`__am.s.factors[0].v = AM.D('${v}'); __am.s.factors[0].L = Number('${v}') > 100 ? 1234 : 9; __am.render(true)`);
