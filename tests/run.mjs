@@ -80,7 +80,7 @@ console.log('初めて開く');
 await fresh();
 await open();
 check('エラーが出ない', errors.length === 0, errors.join(' | '));
-check('版の表示', (await ev(`document.getElementById('version').textContent`)) === 'v1.1');
+check('版の表示', (await ev(`document.getElementById('version').textContent`)) === 'v1.2');
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
 const appVer = /APP_VERSION\s*=\s*'([^']+)'/.exec(readFileSync(join(ROOT, 'js/app.js'), 'utf8'))[1];
 const vers = [...html.matchAll(/\?v=([\d.]+)/g)].map((m) => m[1]);
@@ -177,6 +177,15 @@ await ev(`__am.switchTab('factors')`);
 const w = [];
 for (const v of ['1', '123456', '1.23e15', '1.23e123456']) { await ev(`__am.s.n = AM.D('${v}'); __am.render(true)`); w.push(await ev(`document.getElementById('n-val').getBoundingClientRect().width`)); }
 check('数の枠の幅が変わらない', new Set(w).size === 1, w.join(','));
+
+// 桁が行ったり来たりしても、式や因子の並びが動かない
+await ev(`__am.switchTab('factors')`);
+const pos = [];
+for (const v of ['9.5', '12', '9.5', '1234', '9.5', '1234']) {
+    await ev(`__am.s.factors[0].v = AM.D('${v}'); __am.s.factors[0].L = Number('${v}') > 100 ? 1234 : 9; __am.render(true)`);
+    pos.push(await ev(`JSON.stringify([...document.querySelectorAll('#formula .fx-total, #formula .fx-f:nth-of-type(2), .factor .f-lv, .factor .buy1')].slice(0, 6).map(e => Math.round(e.getBoundingClientRect().x)))`));
+}
+check('桁が戻っても並びが動かない', pos[3] === pos[4] && pos[4] === pos[5], pos.join(' / '));
 
 // 5. 画面の写真
 console.log('画面の写真');
