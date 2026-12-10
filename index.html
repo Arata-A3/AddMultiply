@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>AddMultiply</title>
+<meta name="description" content="因子をそれぞれ育てて掛け合わせ、足し算から掛け算、累乗へと 4 段の転生で数を果てしなく大きくする放置ゲーム。">
+<meta name="theme-color" content="#14131c">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AddMultiply">
+<meta property="og:title" content="AddMultiply">
+<meta property="og:description" content="因子をそれぞれ育てて掛け合わせ、足し算から掛け算、累乗へと 4 段の転生で数を果てしなく大きくする放置ゲーム。">
+<meta property="og:url" content="https://arata-a3.github.io/AddMultiply/">
+<meta property="og:image" content="https://arata-a3.github.io/AddMultiply/og-image.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta property="og:locale" content="ja_JP">
+<meta name="twitter:card" content="summary">
+<script>try { const a = JSON.parse(localStorage.getItem('addmultiply_save') || '{}').appearance; if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a; } catch (e) { }</script>
+<link rel="stylesheet" href="css/style.css?v=1.0">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand"><span class="logo" data-icon="logo"></span><h1>AddMultiply</h1></div>
+    <div class="main-num">
+      <div class="label">数</div>
+      <div class="value num" id="n-val">0</div>
+      <div class="rate">毎秒 <span class="num" id="n-rate">0</span></div>
+    </div>
+    <div class="formula" id="formula" aria-label="生産の式"></div>
+  </header>
+
+  <div class="prestige-bar" id="prestige-bar"></div>
+
+  <nav class="tabs" id="tabs" role="tablist">
+    <button type="button" class="tab" data-tab="factors" role="tab"><span data-icon="plus"></span><span>因子</span></button>
+    <button type="button" class="tab" data-tab="l1" role="tab"><span data-icon="times"></span><span>掛け算</span></button>
+    <button type="button" class="tab" data-tab="l2" role="tab"><span data-icon="power"></span><span>累乗</span></button>
+    <button type="button" class="tab" data-tab="l3" role="tab"><span data-icon="arrow"></span><span>超越</span></button>
+    <button type="button" class="tab" data-tab="l4" role="tab"><span data-icon="inf"></span><span>無量</span></button>
+    <button type="button" class="tab" data-tab="settings" role="tab"><span data-icon="gear"></span><span>設定</span></button>
+  </nav>
+
+  <main id="panes">
+    <section class="pane" id="pane-factors">
+      <div class="pane-head">
+        <p class="hint" id="factor-hint">因子はそれぞれ毎秒育ち、すべての因子を掛け合わせた数が毎秒の生産になります。</p>
+        <div class="head-actions">
+          <label class="switch" id="auto-buy-wrap" hidden><input type="checkbox" id="auto-buy"><span>自動で買う</span></label>
+          <button type="button" class="btn" id="buy-all"><span data-icon="plus"></span>買えるだけ買う</button>
+        </div>
+      </div>
+      <div class="factor-list" id="factor-list"></div>
+    </section>
+    <section class="pane" id="pane-l1"></section>
+    <section class="pane" id="pane-l2"></section>
+    <section class="pane" id="pane-l3"></section>
+    <section class="pane" id="pane-l4"></section>
+    <section class="pane" id="pane-settings">
+      <div class="card">
+        <h2>数の表し方</h2>
+        <div class="seg" id="seg-notation">
+          <button type="button" data-v="sci"><b>科学的表記</b><small>1.23e15</small></button>
+          <button type="button" data-v="suffix"><b>単位</b><small>1.23Qa</small></button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>明るさ</h2>
+        <div class="seg" id="seg-appearance">
+          <button type="button" data-v="system"><b>端末に合わせる</b></button>
+          <button type="button" data-v="light"><b>ライト</b></button>
+          <button type="button" data-v="dark"><b>ダーク</b></button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>記録</h2>
+        <dl class="stats" id="stats"></dl>
+      </div>
+      <div class="card">
+        <h2>セーブ</h2>
+        <p class="hint">自動で保存し、予備も残しています。ブラウザのデータを消すときや、別の端末で続けるときは書き出してください。</p>
+        <div class="btn-row">
+          <button type="button" class="btn" id="save-now"><span data-icon="save"></span>今すぐ保存</button>
+          <button type="button" class="btn" id="export-file"><span data-icon="download"></span>ファイルに書き出す</button>
+          <button type="button" class="btn" id="copy-code"><span data-icon="copy"></span>セーブコードをコピー</button>
+          <button type="button" class="btn" id="import-open"><span data-icon="upload"></span>読み込む</button>
+        </div>
+      </div>
+      <div class="card danger">
+        <h2>はじめから</h2>
+        <p class="hint">すべての進み具合を消して、最初からやり直します。元に戻せません。</p>
+        <button type="button" class="btn btn-danger" id="hard-reset"><span data-icon="reset"></span>すべて消してやり直す</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot"><button type="button" class="version" id="version">v1.0</button></footer>
+</div>
+
+<dialog class="dlg" id="dlg-confirm">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-body"></p>
+  <div class="btn-row end">
+    <button type="button" class="btn" id="confirm-no">やめる</button>
+    <button type="button" class="btn btn-primary" id="confirm-yes">する</button>
+  </div>
+</dialog>
+
+<dialog class="dlg" id="dlg-import">
+  <h2>読み込む</h2>
+  <p class="hint">書き出したファイルを選ぶか、セーブコードを貼り付けてください。今の進み具合は置き換わります。</p>
+  <div class="btn-row"><label class="btn"><span data-icon="upload"></span>ファイルを選ぶ<input type="file" id="import-file" accept=".txt,.json,application/json,text/plain" hidden></label></div>
+  <textarea id="import-text" rows="4" placeholder="セーブコード"></textarea>
+  <div class="btn-row end">
+    <button type="button" class="btn" id="import-cancel">やめる</button>
+    <button type="button" class="btn btn-primary" id="import-go">読み込む</button>
+  </div>
+</dialog>
+
+<dialog class="dlg" id="dlg-goal">
+  <div class="goal-mark" data-icon="inf"></div>
+  <h2>数が 1e1000000 に届きました</h2>
+  <p id="goal-body"></p>
+  <div class="btn-row end"><button type="button" class="btn btn-primary" id="goal-close">続ける</button></div>
+</dialog>
+
+<div class="toast" id="toast" popover="manual"></div>
+
+<script src="lib/break_infinity.min.js?v=1.0"></script>
+<script src="js/game.js?v=1.0"></script>
+<script src="js/save-store.js?v=1.0"></script>
+<script src="js/version-history.js?v=1.0"></script>
+<script src="js/app.js?v=1.0"></script>
+</body>
+</html>

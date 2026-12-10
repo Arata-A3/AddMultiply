@@ -1,0 +1,592 @@
+// AddMultiply の画面
+(function () {
+    'use strict';
+    const APP_VERSION = '1.0';
+    const { D, LAYERS, UPGRADES, FACTOR_NAMES, FACTOR_COUNT } = AM;
+    const $ = (id) => document.getElementById(id);
+    const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    // ---- アイコン（SVG） ----
+    const ICON_PATHS = {
+        plus: '<path d="M12 5v14M5 12h14"/>',
+        times: '<path d="M6 6l12 12M18 6L6 18"/>',
+        power: '<path d="M5 15l7-8 7 8"/>',
+        arrow: '<path d="M12 20V5M6 11l6-6 6 6"/><path d="M6 17l6-6 6 6" opacity=".5"/>',
+        inf: '<path d="M7.5 8.5c-2 0-3.5 1.6-3.5 3.5s1.5 3.5 3.5 3.5c3.5 0 5.5-7 9-7 2 0 3.5 1.6 3.5 3.5s-1.5 3.5-3.5 3.5c-3.5 0-5.5-7-9-7z"/>',
+        gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+        save: '<path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/>',
+        download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+        upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
+        copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+        reset: '<path d="M4 4v6h6"/><path d="M4.5 14a8 8 0 1 0 1.9-8.2L4 10"/>',
+        lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+        check: '<path d="M5 12l5 5 9-10"/>',
+        max: '<path d="M6 17l6-6 6 6M6 11l6-6 6 6"/>',
+        logo: '<path d="M4 8h6M7 5v6"/><path d="M14.5 14.5l5 5M19.5 14.5l-5 5"/><path d="M4 19L19 4" opacity=".45"/>',
+    };
+    function icon(name) {
+        return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
+    }
+    function applyIcons(rootEl = document) {
+        rootEl.querySelectorAll('[data-icon]').forEach((el) => { if (!el.firstChild) el.innerHTML = icon(el.dataset.icon); });
+    }
+    const LAYER_ICON = [null, 'times', 'power', 'arrow', 'inf'];
+
+    // ---- 数の表し方 ----
+    const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+    function fmtExp(e) { return e < 1e6 ? String(e) : e.toExponential(2).replace('e+', 'e'); }
+    // dec: 1000 未満のときの小数の桁
+    function fmt(x, dec = 0) {
+        const d = AM.toDec(x);
+        if (d.lt(0)) return '-' + fmt(d.neg(), dec);
+        if (d.lt(1000)) {
+            const v = d.toNumber();
+            if (!dec) return String(Math.floor(v + 1e-9));
+            return v.toFixed(v < 100 ? dec : Math.max(0, dec - 1));
+        }
+        let m = d.mantissa, e = d.exponent;
+        if (Number(m.toFixed(2)) >= 10) { m /= 10; e += 1; }
+        if (s && s.notation === 'suffix') {
+            const i = Math.floor(e / 3);
+            if (i < SUFFIX.length) {
+                const v = m * 10 ** (e - i * 3);
+                const str = v.toFixed(2);
+                if (Number(str) >= 1000) return i + 1 < SUFFIX.length ? (v / 1000).toFixed(2) + SUFFIX[i + 1] : `${(1).toFixed(2)}e${e + 1}`;
+                return str + SUFFIX[i];
+            }
+        }
+        if (e < 1e6) return `${m.toFixed(2)}e${e}`;
+        return 'e' + fmtExp(e);
+    }
+    // log10 の値から（1e10 のような条件の表示）
+    function fmtLog(l) { return l < 3 ? String(Math.round(10 ** l)) : fmt(D(10).pow(l)); }
+    function fmtTime(sec) {
+        sec = Math.floor(sec);
+        const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, ss = sec % 60;
+        if (h) return `${h}時間${m}分`;
+        if (m) return `${m}分${ss}秒`;
+        return `${ss}秒`;
+    }
+
+    // ---- 通知 ----
+    let toastTimer = 0;
+    function notify(text, ms = 2600) {
+        const t = $('toast');
+        t.textContent = text;
+        try { if (t.hidePopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } } catch (e) { }
+        t.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { t.classList.remove('show'); try { if (t.hidePopover && t.matches(':popover-open')) t.hidePopover(); } catch (e) { } }, ms);
+    }
+
+    // ---- ダイアログ（開いた直後のタップは受け付けない） ----
+    const DIALOG_GUARD_MS = () => (typeof window.__amGuardMs === 'number' ? window.__amGuardMs : 400);
+    function openDialog(dlg) {
+        dlg.dataset.openedAt = String(performance.now());
+        if (dlg.showModal) { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
+    }
+    function closeDialog(dlg) { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); }
+    document.querySelectorAll('dialog.dlg').forEach((dlg) => {
+        const guard = (e) => {
+            if (performance.now() - Number(dlg.dataset.openedAt || 0) < DIALOG_GUARD_MS()) { e.preventDefault(); e.stopPropagation(); }
+        };
+        ['pointerdown', 'pointerup', 'click'].forEach((t) => dlg.addEventListener(t, guard, true));
+        dlg.addEventListener('click', (e) => { if (e.target === dlg && dlg.id !== 'dlg-goal') closeDialog(dlg); });
+    });
+    let confirmResolve = null;
+    function ask(title, body, yes = 'する') {
+        $('confirm-title').textContent = title;
+        $('confirm-body').textContent = body;
+        $('confirm-yes').textContent = yes;
+        openDialog($('dlg-confirm'));
+        return new Promise((r) => { confirmResolve = r; });
+    }
+    $('confirm-yes').addEventListener('click', () => { closeDialog($('dlg-confirm')); if (confirmResolve) confirmResolve(true); confirmResolve = null; });
+    $('confirm-no').addEventListener('click', () => closeDialog($('dlg-confirm')));
+    $('dlg-confirm').addEventListener('close', () => { if (confirmResolve) confirmResolve(false); confirmResolve = null; });
+
+    // ---- セーブ ----
+    let s = null;
+    let resetting = false;
+    function serialize() {
+        s.lastSeen = Date.now();
+        s.appVersion = APP_VERSION;
+        return JSON.stringify(s);
+    }
+    function saveGame(showNotify = false) {
+        if (resetting || !s) return;
+        const ok = SaveStore.write(serialize());
+        if (showNotify) notify(ok ? '保存しました' : '保存できませんでした');
+    }
+    async function loadGame() {
+        const r = await SaveStore.read();
+        s = AM.fromSave(r.data);
+        if (r.data && r.source !== 'main') {
+            setTimeout(() => notify('予備のセーブから戻しました', 4000), 300);
+            SaveStore.write(serialize());
+        } else if (!r.data && r.corrupted) {
+            setTimeout(() => notify('セーブが読めなかったので、はじめから始めます', 4000), 300);
+        }
+        return r.data;
+    }
+
+    // ---- 画面を組み立てる ----
+    const factorRows = [];
+    function buildFactors() {
+        const list = $('factor-list');
+        list.innerHTML = '';
+        for (let i = 0; i < FACTOR_COUNT; i++) {
+            if (i > 0) {
+                const x = document.createElement('div');
+                x.className = 'times-sep';
+                x.dataset.i = i;
+                x.innerHTML = icon('times');
+                list.appendChild(x);
+            }
+            const row = document.createElement('div');
+            row.className = 'factor';
+            row.style.setProperty('--fc', `var(--f${i})`);
+            row.innerHTML = `
+              <div class="f-badge">${FACTOR_NAMES[i]}</div>
+              <div class="f-main">
+                <div class="f-val num"></div>
+                <div class="f-grow"><span class="f-add num"></span><span class="f-mul num"></span></div>
+              </div>
+              <div class="f-lv"><small>Lv</small><span class="num"></span></div>
+              <div class="f-buy">
+                <button type="button" class="btn buy1"><span class="b-top">育てる</span><span class="b-cost num"></span></button>
+                <button type="button" class="btn buymax" aria-label="買えるだけ">${icon('max')}</button>
+              </div>
+              <div class="f-lock">${icon('lock')}<span></span></div>`;
+            row.querySelector('.buy1').addEventListener('click', () => { if (AM.buyFactor(s, i)) render(true); });
+            row.querySelector('.buymax').addEventListener('click', () => { if (AM.buyFactorMax(s, i)) render(true); });
+            list.appendChild(row);
+            factorRows.push({
+                row, sep: list.querySelector(`.times-sep[data-i="${i}"]`),
+                val: row.querySelector('.f-val'), add: row.querySelector('.f-add'), mul: row.querySelector('.f-mul'),
+                lv: row.querySelector('.f-lv .num'), cost: row.querySelector('.b-cost'),
+                b1: row.querySelector('.buy1'), bm: row.querySelector('.buymax'), lock: row.querySelector('.f-lock span'),
+            });
+        }
+        const total = document.createElement('div');
+        total.className = 'factor-total';
+        total.innerHTML = '<span class="eq">=</span><span>毎秒の生産</span><span class="num" id="total-rate"></span>';
+        list.appendChild(total);
+    }
+
+    const RESET_TEXT = [
+        null,
+        '数と因子が最初に戻ります。',
+        '数・因子・乗数・掛け算の強化が最初に戻ります。',
+        '数・因子・乗数・冪数と、掛け算・累乗の強化が最初に戻ります。',
+        '数・因子・乗数・冪数・超数と、掛け算から超越までの強化が最初に戻ります。',
+    ];
+    const LAYER_INTRO = [
+        null,
+        '因子を育て直す代わりに乗数を手に入れます。乗数で因子の育ち方そのものを強くできます。',
+        '掛け算を積み重ねた先の段です。冪数で、因子の積を累乗する指数を上げられます。',
+        '累乗も超えた段です。超数で指数をさらに押し上げ、時間そのものを速めます。',
+        '最後の段です。無量数で、すべての段の獲得を増やします。数を 1e1000000 まで届かせましょう。',
+    ];
+    const AUTO_KEY = [null, 'l1', 'l2', 'l3'];
+    const AUTO_UP = [null, 'p_auto', 'h_auto', 'x_auto'];
+    const layerUi = [];
+    function buildLayers() {
+        for (let k = 1; k <= 4; k++) {
+            const L = LAYERS[k];
+            const pane = $(`pane-l${k}`);
+            pane.innerHTML = `
+              <div class="card layer-head" style="--lc: var(--l${k})">
+                <div class="lh-top">
+                  <div class="lh-cur"><span class="lh-ic">${icon(LAYER_ICON[k])}</span><div><div class="label">${esc(L.cur)}</div><div class="value num lh-amt"></div></div></div>
+                  <button type="button" class="btn btn-prestige" data-k="${k}"><span class="p-name">${esc(L.name)}の転生</span><span class="p-gain num"></span></button>
+                </div>
+                <p class="hint">${esc(LAYER_INTRO[k])}</p>
+                <p class="hint lh-reset">${esc(RESET_TEXT[k])}</p>
+                <dl class="lh-stats">
+                  <div><dt>転生した回数</dt><dd class="num lh-count"></dd></div>
+                  <div><dt>この段の合計</dt><dd class="num lh-total"></dd></div>
+                  <div class="lh-passive-wrap"><dt class="lh-passive-name"></dt><dd class="num lh-passive"></dd></div>
+                </dl>
+                <div class="lh-autos"></div>
+              </div>
+              <div class="shop-head"><h2>${esc(L.cur)}で強くする</h2><button type="button" class="btn btn-small shop-max">${icon('max')}買えるだけ</button></div>
+              <div class="shop"></div>`;
+            const shop = pane.querySelector('.shop');
+            const cards = UPGRADES.filter((u) => u.layer === k).map((u) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'up';
+                b.innerHTML = `<span class="up-name"></span><span class="up-desc"></span><span class="up-foot"><span class="up-lv num"></span><span class="up-cost num"></span></span>`;
+                b.addEventListener('click', () => { if (AM.buyUp(s, u.id)) render(true); });
+                shop.appendChild(b);
+                return { u, b, name: b.querySelector('.up-name'), desc: b.querySelector('.up-desc'), lv: b.querySelector('.up-lv'), cost: b.querySelector('.up-cost') };
+            });
+            pane.querySelector('.shop-max').addEventListener('click', () => {
+                let n = 0, bought = true;
+                while (bought && n < 5000) {
+                    bought = false;
+                    const ok = cards.map((c) => c.u).filter((u) => AM.canBuyUp(s, u.id)).sort((a, b) => AM.upCost(s, a.id).cmp(AM.upCost(s, b.id)));
+                    if (ok.length) { AM.buyUp(s, ok[0].id); bought = true; n++; }
+                }
+                if (n) render(true);
+            });
+            pane.querySelector('.btn-prestige').addEventListener('click', () => doPrestige(k));
+            // 自動の切り替え
+            const autos = pane.querySelector('.lh-autos');
+            const autoEls = [];
+            if (k === 1) autoEls.push(makeSwitch(autos, 'buy', '因子を自動で買う', 'm_auto'));
+            if (k >= 2) autoEls.push(makeSwitch(autos, AUTO_KEY[k - 1], `${LAYERS[k - 1].name}の転生を自動でする`, AUTO_UP[k - 1]));
+            layerUi[k] = {
+                pane, cards, autoEls,
+                amt: pane.querySelector('.lh-amt'), gain: pane.querySelector('.p-gain'), btn: pane.querySelector('.btn-prestige'),
+                count: pane.querySelector('.lh-count'), total: pane.querySelector('.lh-total'),
+                passiveWrap: pane.querySelector('.lh-passive-wrap'), passiveName: pane.querySelector('.lh-passive-name'), passive: pane.querySelector('.lh-passive'),
+            };
+        }
+    }
+    function makeSwitch(parent, key, label, upId) {
+        const w = document.createElement('label');
+        w.className = 'switch';
+        w.innerHTML = `<input type="checkbox"><span>${esc(label)}</span>`;
+        const input = w.querySelector('input');
+        input.addEventListener('change', () => { s.auto[key] = input.checked; syncSwitches(); saveGame(); });
+        parent.appendChild(w);
+        return { w, input, key, upId };
+    }
+    function syncSwitches() {
+        for (let k = 1; k <= 4; k++) (layerUi[k] ? layerUi[k].autoEls : []).forEach((a) => {
+            a.input.checked = !!s.auto[a.key];
+            a.w.hidden = !AM.lv(s, a.upId);
+        });
+        $('auto-buy').checked = !!s.auto.buy;
+        $('auto-buy-wrap').hidden = !AM.lv(s, 'm_auto');
+        lastAutoSig = autoSig();
+    }
+    $('auto-buy').addEventListener('change', (e) => { s.auto.buy = e.target.checked; syncSwitches(); saveGame(); });
+
+    // 転生のバー
+    const barItems = [];
+    function buildBar() {
+        const bar = $('prestige-bar');
+        for (let k = 1; k <= 4; k++) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'pb';
+            b.style.setProperty('--lc', `var(--l${k})`);
+            b.innerHTML = `<span class="pb-ic">${icon(LAYER_ICON[k])}</span><span class="pb-text"><span class="pb-name">${esc(LAYERS[k].name)}</span><span class="pb-gain num"></span><span class="pb-next num"></span></span>`;
+            b.addEventListener('click', () => doPrestige(k));
+            bar.appendChild(b);
+            barItems[k] = { b, gain: b.querySelector('.pb-gain'), next: b.querySelector('.pb-next') };
+        }
+    }
+
+    async function doPrestige(k) {
+        if (!AM.canPrestige(s, k)) return;
+        const L = LAYERS[k];
+        if (s.layers[k].count === 0) {
+            const ok = await ask(`${L.name}の転生`, `${RESET_TEXT[k]}代わりに ${fmt(AM.pendingGain(s, k))} ${L.cur}を手に入れます。`, '転生する');
+            if (!ok) return;
+        }
+        const first = s.layers[k].count === 0;
+        if (AM.prestige(s, k)) {
+            if (first) { switchTab(`l${k}`); notify(`${L.cur}を手に入れました。${L.name}のタブで使えます`, 4000); }
+            syncSwitches();
+            render(true);
+            saveGame();
+        }
+    }
+
+    // ---- タブ ----
+    let currentTab = 'factors';
+    function switchTab(name) {
+        currentTab = name;
+        document.querySelectorAll('.tab').forEach((t) => {
+            const on = t.dataset.tab === name;
+            t.classList.toggle('on', on);
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        document.querySelectorAll('.pane').forEach((p) => { p.hidden = p.id !== `pane-${name}`; });
+        $('panes').scrollTop = 0;
+        render(true);
+    }
+    document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+
+    // ---- 描画 ----
+    const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+    const setDis = (el, v) => { if (el.disabled !== v) el.disabled = v; };
+    let lastRender = 0;
+    function render(force = false) {
+        const now = performance.now();
+        if (!force && now - lastRender < 90) return;
+        lastRender = now;
+
+        setText($('n-val'), fmt(s.n));
+        const prod = AM.production(s).mul(AM.speed(s));
+        setText($('n-rate'), fmt(prod, 1));
+        renderFormula();
+
+        // タブの表示
+        document.querySelectorAll('.tab').forEach((t) => {
+            const m = /^l(\d)$/.exec(t.dataset.tab);
+            const hide = m ? s.seen < Number(m[1]) : false;
+            if (t.hidden !== hide) t.hidden = hide;
+        });
+
+        // 転生のバー
+        let anyBar = false;
+        for (let k = 1; k <= 4; k++) {
+            const it = barItems[k];
+            const show = s.seen >= k;
+            if (it.b.hidden === show) it.b.hidden = !show;
+            if (!show) continue;
+            anyBar = true;
+            const g = AM.pendingGain(s, k);
+            const can = g.gte(1);
+            it.b.classList.toggle('ready', can);
+            setDis(it.b, !can);
+            setText(it.gain, can ? `+${fmt(g)} ${LAYERS[k].cur}` : `数 ${fmtLog(LAYERS[k].req)} から`);
+            setText(it.next, can ? `次は 数 ${fmtLog(AM.nextGainLog(s, k))}` : '');
+        }
+        $('prestige-bar').hidden = !anyBar;
+
+        if (currentTab === 'factors') renderFactors();
+        const m = /^l(\d)$/.exec(currentTab);
+        if (m) renderLayer(Number(m[1]));
+        if (currentTab === 'settings') renderSettings();
+    }
+
+    function renderFormula() {
+        const c = AM.factorCount(s);
+        const ex = AM.exponent(s), lm = AM.logMult(s), sp = AM.speed(s);
+        let html = `<span class="fx-group">(${FACTOR_NAMES.slice(0, c).map((n, i) => `<b style="color: var(--f${i})">${n}</b>`).join('<i>×</i>')})</span>`;
+        if (ex > 1.0001) html += `<sup class="num">${ex < 1000 ? ex.toFixed(2) : fmt(ex)}</sup>`;
+        if (lm > 0.0001) html += `<i>×</i><span class="num">${fmt(D(10).pow(lm), 1)}</span>`;
+        if (sp > 1) html += `<i>×</i><span class="num">${sp.toFixed(1)}</span><small>時の加速</small>`;
+        const f = $('formula');
+        if (f.dataset.h !== html) { f.dataset.h = html; f.innerHTML = html; }
+    }
+
+    function renderFactors() {
+        const c = AM.factorCount(s);
+        const k = AM.growRate(s);
+        for (let i = 0; i < FACTOR_COUNT; i++) {
+            const r = factorRows[i];
+            const f = s.factors[i];
+            const avail = i < c;
+            r.row.classList.toggle('locked', !avail);
+            if (r.sep) r.sep.classList.toggle('locked', !avail);
+            if (!avail) {
+                setText(r.lock, i < 6 ? '掛け算の「因子を増やす」で使えます' : '累乗の「因子をさらに増やす」で使えます');
+                continue;
+            }
+            setText(r.val, fmt(f.v, 2));
+            const a = AM.addRate(s, i).mul(AM.speed(s));
+            setText(r.add, f.L > 0 ? `+${fmt(a, 1)}/秒` : '育っていない');
+            setText(r.mul, k > 0 && f.L > 0 ? `×${(1 + k).toFixed(k < 0.1 ? 3 : 2)}/秒` : '');
+            setText(r.lv, String(f.L));
+            const cost = AM.factorCost(s, i);
+            setText(r.cost, fmt(cost));
+            const can = s.n.gte(cost);
+            setDis(r.b1, !can);
+            setDis(r.bm, !can);
+        }
+        setText($('total-rate'), fmt(AM.production(s).mul(AM.speed(s)), 1));
+        let any = false;
+        for (let i = 0; i < c; i++) if (s.n.gte(AM.factorCost(s, i))) { any = true; break; }
+        setDis($('buy-all'), !any);
+    }
+
+    function renderLayer(k) {
+        const ui = layerUi[k], L = LAYERS[k], st = s.layers[k];
+        setText(ui.amt, fmt(st.amt));
+        const g = AM.pendingGain(s, k);
+        setText(ui.gain, g.gte(1) ? `+${fmt(g)} ${L.cur}` : `数が ${fmtLog(L.req)} に届くと`);
+        setDis(ui.btn, g.lt(1));
+        setText(ui.count, String(st.count));
+        setText(ui.total, fmt(st.total));
+        if (k < 4 && s.seen >= k + 1) {
+            ui.passiveWrap.hidden = false;
+            setText(ui.passiveName, `${LAYERS[k + 1].cur}の合計による獲得`);
+            setText(ui.passive, `×${fmt(AM.passiveMult(s, k), 2)}`);
+        } else ui.passiveWrap.hidden = true;
+        ui.cards.forEach((c) => {
+            const lv = AM.lv(s, c.u.id);
+            const maxed = AM.upMaxed(s, c.u.id);
+            setText(c.name, c.u.name);
+            setText(c.desc, c.u.desc(lv));
+            setText(c.lv, c.u.max === 1 ? (lv ? '済み' : '') : (maxed ? `Lv ${lv} 最大` : `Lv ${lv}`));
+            setText(c.cost, maxed ? '' : `${fmt(AM.upCost(s, c.u.id))} ${L.cur}`);
+            c.b.classList.toggle('maxed', maxed);
+            const dis = maxed || !AM.canBuyUp(s, c.u.id);
+            c.b.classList.toggle('cant', dis);
+            setDis(c.b, dis);
+        });
+    }
+
+    function renderSettings() {
+        document.querySelectorAll('#seg-notation button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === s.notation)));
+        document.querySelectorAll('#seg-appearance button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === s.appearance)));
+        const rows = [
+            ['遊んだ時間', fmtTime(s.playTime)],
+            ['これまでで最大の数', fmt(D(10).pow(s.bestLog))],
+            ...[1, 2, 3, 4].filter((k) => s.seen >= k).map((k) => [`${LAYERS[k].name}の転生`, `${s.layers[k].count} 回`]),
+        ];
+        const html = rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd class="num">${esc(b)}</dd></div>`).join('');
+        const st = $('stats');
+        if (st.dataset.h !== html) { st.dataset.h = html; st.innerHTML = html; }
+    }
+
+    // ---- 設定 ----
+    document.querySelectorAll('#seg-notation button').forEach((b) => b.addEventListener('click', () => { s.notation = b.dataset.v; saveGame(); render(true); }));
+    document.querySelectorAll('#seg-appearance button').forEach((b) => b.addEventListener('click', () => { s.appearance = b.dataset.v; applyAppearance(); saveGame(); render(true); }));
+    function applyAppearance() {
+        const a = s ? s.appearance : 'system';
+        if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a;
+        else delete document.documentElement.dataset.theme;
+        const bg = getComputedStyle(document.body).getPropertyValue('--bg').trim();
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta && bg) meta.setAttribute('content', bg);
+    }
+    if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyAppearance);
+
+    $('save-now').addEventListener('click', () => saveGame(true));
+    $('buy-all').addEventListener('click', () => { if (AM.buyAllFactors(s)) render(true); });
+    $('export-file').addEventListener('click', () => {
+        const blob = new Blob([SaveStore.toCode(serialize())], { type: 'text/plain' });
+        const a = document.createElement('a');
+        const d = new Date();
+        a.href = URL.createObjectURL(blob);
+        a.download = `AddMultiply-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        notify('書き出しました');
+    });
+    $('copy-code').addEventListener('click', async () => {
+        const code = SaveStore.toCode(serialize());
+        try { await navigator.clipboard.writeText(code); notify('セーブコードをコピーしました'); }
+        catch (e) { $('import-text').value = code; openDialog($('dlg-import')); notify('コピーできなかったので、欄に出しました'); }
+    });
+    $('import-open').addEventListener('click', () => { $('import-text').value = ''; openDialog($('dlg-import')); });
+    $('import-cancel').addEventListener('click', () => closeDialog($('dlg-import')));
+    $('import-file').addEventListener('change', async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) $('import-text').value = await f.text();
+        e.target.value = '';
+    });
+    $('import-go').addEventListener('click', async () => {
+        const p = SaveStore.fromCode($('import-text').value);
+        if (!p) { notify('読み込めませんでした。中身を確かめてください'); return; }
+        closeDialog($('dlg-import'));
+        const ok = await ask('読み込む', '今の進み具合を、読み込んだものに置き換えます。', '置き換える');
+        if (!ok) return;
+        const before = serialize();
+        try {
+            s = AM.fromSave(p);
+            s.lastSeen = Date.now();
+            saveGame();
+            syncSwitches();
+            applyAppearance();
+            render(true);
+            notify('読み込みました');
+        } catch (err) {
+            s = AM.fromSave(JSON.parse(before));
+            notify('読み込めませんでした');
+        }
+    });
+    $('hard-reset').addEventListener('click', async () => {
+        const ok = await ask('すべて消してやり直す', 'これまでの進み具合と予備のセーブをすべて消します。元に戻せません。', '消す');
+        if (!ok) return;
+        resetting = true;
+        await SaveStore.clearAll();
+        location.reload();
+    });
+
+    $('goal-close').addEventListener('click', () => closeDialog($('dlg-goal')));
+    function checkGoal() {
+        if (s.reached && !s.goalShown) {
+            s.goalShown = true;
+            $('goal-body').textContent = `遊んだ時間 ${fmtTime(s.playTime)}。ここから先も、数はまだ大きくなります。`;
+            openDialog($('dlg-goal'));
+            saveGame();
+        }
+    }
+
+    // ---- 時間を進める ----
+    let lastTick = Date.now();
+    let lastSeenSaved = 0, lastAutoSig = '';
+    const autoSig = () => ['m_auto', 'p_auto', 'h_auto', 'x_auto'].map((id) => AM.lv(s, id)).join('');
+    function step() {
+        const now = Date.now();
+        let dt = (now - lastTick) / 1000;
+        lastTick = now;
+        if (!(dt > 0)) return;
+        if (dt > 2) AM.catchUp(s, dt, 3600);   // 裏に回っていた分（タブの切り替え・最小化）
+        else AM.tick(s, dt);
+        if (s.seen > lastSeenSaved) {
+            lastSeenSaved = s.seen;
+            if (s.layers[s.seen].count === 0) notify(`${LAYERS[s.seen].name}の転生ができるようになりました`, 4000);
+        }
+        if (autoSig() !== lastAutoSig) syncSwitches();
+        checkGoal();
+    }
+    function frame() {
+        step();
+        render();
+        requestAnimationFrame(frame);
+    }
+
+    // ---- 起動 ----
+    async function start() {
+        applyIcons();
+        buildFactors();
+        buildLayers();
+        buildBar();
+        const raw = await loadGame();
+        applyAppearance();
+        SaveStore.persist();
+        // 版が上がって初めて開いたとき
+        if (raw && s.appVersion && s.appVersion !== APP_VERSION) {
+            SaveStore.keepPreUpdate(JSON.stringify(raw));
+            showUpdateNotice();
+        }
+        // 離れていた分を進める（最大 24 時間）
+        if (s.lastSeen > 0) {
+            const away = (Date.now() - s.lastSeen) / 1000;
+            if (away > 5) {
+                const done = AM.catchUp(s, away);
+                if (away >= 60) setTimeout(() => notify(`離れていた ${fmtTime(done)} の分だけ進めました`, 4000), 400);
+            }
+        }
+        lastSeenSaved = s.seen;
+        lastTick = Date.now();
+        $('version').textContent = `v${APP_VERSION}`;
+        if (window.VersionHistory) VersionHistory.attach($('version'), 'version.json');
+        syncSwitches();
+        switchTab('factors');
+        saveGame();
+        requestAnimationFrame(frame);
+        setInterval(step, 1000);           // 裏に回っても進める
+        setInterval(() => saveGame(), 10000);
+        window.addEventListener('beforeunload', () => saveGame());
+        document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); else step(); });
+        registerSW();
+        window.__am = { get s() { return s; }, set s(v) { s = v; }, AM, fmt, render, saveGame, step, APP_VERSION, switchTab, doPrestige };
+    }
+    async function showUpdateNotice() {
+        try {
+            const res = await fetch('version.json', { cache: 'no-cache' });
+            const data = await res.json();
+            const h = data.history && data.history[0];
+            if (h) setTimeout(() => notify(`v${h.version} に更新しました。${h.changes.join('。')}`, 6000), 600);
+        } catch (e) { }
+    }
+    function registerSW() {
+        if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+        if (/[?&]nosw\b/.test(location.search)) return;
+        navigator.serviceWorker.register('sw.js').catch(() => { });
+    }
+
+    start();
+})();
