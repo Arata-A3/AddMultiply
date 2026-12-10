@@ -1,0 +1,200 @@
+// 動作確認: 小さな HTTP サーバーとヘッドレス Chrome（DevTools プロトコル）で画面を動かす。
+// 使い方: node tests/run.mjs   画面写真は tests/out/ に出る。
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, extname, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = join(ROOT, 'tests', 'out');
+mkdirSync(OUT, { recursive: true });
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = createServer((req, res) => {
+    let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (p.endsWith('/')) p += 'index.html';
+    const f = join(ROOT, p);
+    if (!f.startsWith(ROOT) || !existsSync(f)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[extname(f)] || 'application/octet-stream' });
+    res.end(readFileSync(f));
+}).listen(0);
+const BASE = `http://127.0.0.1:${server.address().port}/`;
+const URL0 = BASE + 'index.html?nosw';
+
+const port = 9300 + Math.floor(Math.random() * 500);
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'am-'))}`, 'about:blank'], { stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let targets;
+for (let i = 0; i < 60; i++) {
+    try { targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); if (targets.length) break; } catch { }
+    await sleep(200);
+}
+const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener('open', r));
+let id = 0; const waits = new Map(); const errors = [];
+ws.addEventListener('message', (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.id && waits.has(m.id)) { waits.get(m.id)(m); waits.delete(m.id); }
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
+});
+const send = (method, params = {}) => new Promise((r) => { const i = ++id; waits.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+async function ev(expr) {
+    const r = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'eval error');
+    return r.result.result.value;
+}
+async function size(w, h) { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 800 }); }
+async function open(url = URL0, wait = 1200) { await send('Page.navigate', { url }); await sleep(wait); }
+async function blank() { await send('Page.navigate', { url: 'about:blank' }); await sleep(200); }
+// ページのスクリプトより先に入れておく処理（セーブを仕込む・消す）
+let preId = null;
+async function pre(code) {
+    if (preId) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: preId });
+    preId = code ? (await send('Page.addScriptToEvaluateOnNewDocument', { source: code })).result.identifier : null;
+}
+const clearCode = `if (location.href.startsWith('${BASE}') && !sessionStorage.getItem('cleared')) { sessionStorage.setItem('cleared', '1'); localStorage.clear(); indexedDB.deleteDatabase('addmultiply'); }`;
+async function fresh() { await blank(); await send('Network.clearBrowserCookies'); await pre(null); await open(BASE + 'version.json', 200); await ev(`localStorage.clear(); sessionStorage.clear(); new Promise(r => { const q = indexedDB.deleteDatabase('addmultiply'); q.onsuccess = q.onerror = q.onblocked = () => r(1); })`); await blank(); }
+async function click(sel) {
+    const p = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; e.scrollIntoView({block:'center'}); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    if (!p) throw new Error('見つからない: ' + sel);
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: p[0], y: p[1], button: 'left', clickCount: 1 });
+    await sleep(60);
+}
+async function shot(name) {
+    const r = await send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(OUT, name + '.png'), Buffer.from(r.result.data, 'base64'));
+}
+
+let pass = 0, fail = 0;
+function check(name, ok, detail = '') { if (ok) { pass++; console.log('  ok  ' + name); } else { fail++; console.log('  NG  ' + name + ' ' + detail); } }
+
+await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
+await size(390, 844);
+
+// 1. 初めて開く
+console.log('初めて開く');
+await fresh();
+await open();
+check('エラーが出ない', errors.length === 0, errors.join(' | '));
+check('版の表示', (await ev(`document.getElementById('version').textContent`)) === 'v1.0');
+const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+const appVer = /APP_VERSION\s*=\s*'([^']+)'/.exec(readFileSync(join(ROOT, 'js/app.js'), 'utf8'))[1];
+const vers = [...html.matchAll(/\?v=([\d.]+)/g)].map((m) => m[1]);
+check('読み込みの ?v= が APP_VERSION と同じ', vers.length >= 6 && vers.every((v) => v === appVer), vers.join(','));
+const vj = JSON.parse(readFileSync(join(ROOT, 'version.json'), 'utf8'));
+check('version.json と APP_VERSION が同じ', vj.version === appVer && vj.history[0].version === appVer);
+const swCache = /CACHE = '([^']+)'/.exec(readFileSync(join(ROOT, 'sw.js'), 'utf8'))[1];
+check('sw.js の保存名が版と同じ', swCache === 'addmultiply-v' + appVer, swCache);
+check('はじめは掛け算のタブが出ていない', await ev(`document.querySelector('[data-tab=l1]').hidden`));
+
+// 2. 因子を買って数が増える
+console.log('遊ぶ');
+await ev(`__am.s.n = AM.D(1000); __am.render(true)`);
+const lv0 = await ev(`__am.s.factors[1].L`);
+await click('#factor-list .factor:nth-of-type(3) .buy1');
+check('因子 B を押して買える', (await ev(`__am.s.factors[1].L`)) === lv0 + 1);
+await click('#buy-all');
+const n1 = await ev(`__am.s.n.toNumber()`);
+await sleep(2200);
+check('時間とともに数が増える', (await ev(`__am.s.n.toNumber()`)) > n1);
+
+// 3. 保存して開き直す
+console.log('セーブ');
+await ev(`__am.s.n = AM.D('1e5'); __am.saveGame()`);
+await blank(); await open();
+const nr = await ev(`__am.s.n.toNumber()`);
+check('開き直しても数が残る', nr >= 1e5 && nr < 1e7, String(nr));
+// 壊れたセーブ → IndexedDB から戻す
+await blank();
+await pre(`if (!sessionStorage.getItem('broke')) { sessionStorage.setItem('broke', '1'); localStorage.setItem('addmultiply_save', '{broken'); }`);
+await open(URL0, 1500);
+await pre(null);
+check('壊れたセーブを予備から戻す', (await ev(`__am.s.n.toNumber()`)) >= 1e5);
+check('壊れたものを別に残す', (await ev(`localStorage.getItem('addmultiply_save_corrupted')`)) === '{broken');
+// 古い版のセーブ → 更新前の記録
+await blank();
+await pre(`if (!sessionStorage.getItem('old')) { sessionStorage.setItem('old', '1'); const d = JSON.parse(localStorage.getItem('addmultiply_save')); d.appVersion = '0.9'; localStorage.setItem('addmultiply_save', JSON.stringify(d)); }`);
+await open(URL0, 1800);
+await pre(null);
+check('版が上がったら更新前の記録を残す', !!(await ev(`localStorage.getItem('addmultiply_save_preupdate')`)));
+check('更新のお知らせを出す', /v1\.0 に更新しました/.test(await ev(`document.getElementById('toast').textContent`)));
+// 離れていた分
+const before = await ev(`__am.s.n.toNumber()`);
+await blank();
+await pre(`if (!sessionStorage.getItem('away')) { sessionStorage.setItem('away', '1'); const d = JSON.parse(localStorage.getItem('addmultiply_save')); d.lastSeen = Date.now() - 3600e3; localStorage.setItem('addmultiply_save', JSON.stringify(d)); }`);
+await open(URL0, 1500);
+await pre(null);
+check('離れていた 1 時間の分が入る', (await ev(`__am.s.n.toNumber()`)) > before * 10);
+// 書き出しと読み込み
+const code = await ev(`SaveStore.toCode(JSON.stringify(Object.assign(JSON.parse(JSON.stringify(__am.s)), { n: '1e42' })))`);
+check('セーブコードの形', code.startsWith('AM1:'));
+await ev(`__am.switchTab('settings')`);
+await click('#import-open');
+await sleep(450);
+await ev(`document.getElementById('import-text').value = ${JSON.stringify(code)}`);
+await click('#import-go');
+await sleep(450);
+await click('#confirm-yes');
+await sleep(200);
+check('セーブコードを読み込める', Math.abs((await ev(`__am.s.n.log10()`)) - 42) < 0.5);
+// すべて消す
+await click('#hard-reset');
+await sleep(450);
+await click('#confirm-yes');
+await sleep(1500);
+check('すべて消すと最初から', (await ev(`__am.s.n.toNumber()`)) < 100);
+check('予備も消える', (await ev(`Object.keys(localStorage).filter(k => k.startsWith('addmultiply_save') && /1e42/.test(localStorage.getItem(k))).length`)) === 0);
+
+// 4. 先まで進んだ状態: 4 段すべて、目標の先
+console.log('先まで進む');
+const AM = createRequire(import.meta.url)(join(ROOT, 'js/game.js'));
+const late = AM.makeDefault();
+for (let i = 0; i < 8; i++) late.factors[i].L = 50 + i;
+for (let k = 1; k <= 4; k++) { late.layers[k].amt = AM.D('1e' + (40 - k * 8)); late.layers[k].total = late.layers[k].amt; late.layers[k].count = 5; }
+for (const id of Object.keys(AM.UP)) late.up[id] = AM.UP[id].max === 1 ? 1 : 20;
+late.seen = 4; late.n = AM.D('1e5000'); late.bestLog = 5000;
+const lateJson = JSON.stringify(late);
+await blank();
+await pre(`if (!sessionStorage.getItem('late')) { sessionStorage.setItem('late', '1'); localStorage.setItem('addmultiply_save', ${JSON.stringify(lateJson)}); }`);
+await open(URL0, 1500);
+await pre(null);
+errors.length = 0;
+for (const t of ['factors', 'l1', 'l2', 'l3', 'l4', 'settings']) { await ev(`__am.switchTab('${t}'); __am.render(true)`); await sleep(100); }
+await ev(`AM.catchUp(__am.s, 86400 * 30); __am.render(true)`);
+const txt = await ev(`document.body.innerText`);
+check('NaN や Infinity が出ない', !/NaN|Infinity|undefined/.test(txt));
+check('先の状態でもエラーが出ない', errors.length === 0, errors.join(' | '));
+// 画面の文に絵文字と括弧がない。式の括弧は数式なので除く
+const all = await ev(`(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { if (!w.currentNode.parentElement.closest('#formula, script')) out.push(w.currentNode.textContent); } document.querySelectorAll('[aria-label],[title],[placeholder]').forEach(e => out.push(e.getAttribute('aria-label') || '', e.getAttribute('title') || '', e.getAttribute('placeholder') || '')); return out.join(' '); })()`);
+check('絵文字がない', !/\p{Extended_Pictographic}/u.test(all.replace(/[©®™↔←↑→↓]/g, '')));
+check('括弧がない', !/[（(]/.test(all), (all.match(/.{0,15}[（(].{0,15}/) || [''])[0]);
+// 数の桁が増えても枠が動かない
+await ev(`__am.switchTab('factors')`);
+const w = [];
+for (const v of ['1', '123456', '1.23e15', '1.23e123456']) { await ev(`__am.s.n = AM.D('${v}'); __am.render(true)`); w.push(await ev(`document.getElementById('n-val').getBoundingClientRect().width`)); }
+check('数の枠の幅が変わらない', new Set(w).size === 1, w.join(','));
+
+// 5. 画面の写真
+console.log('画面の写真');
+for (const [name, ww, hh] of [['390x844', 390, 844], ['360x640', 360, 640], ['844x390', 844, 390], ['1366x768', 1366, 768]]) {
+    await size(ww, hh);
+    for (const t of ['factors', 'l2']) {
+        await ev(`__am.s.n = AM.D('1.23e4567'); __am.switchTab('${t}'); __am.render(true); document.getElementById('panes').scrollTop = 0`);
+        await sleep(150);
+        const over = await ev(`document.documentElement.scrollWidth > innerWidth`);
+        check(`${name} ${t} 横にはみ出さない`, !over);
+        await shot(`${name}-${t}`);
+    }
+}
+await size(390, 844);
+await fresh();
+await open();
+await shot('390x844-start');
+
+console.log(`\n${pass} ok / ${fail} NG`);
+ws.close(); chrome.kill(); server.close();
+process.exit(fail ? 1 : 0);
