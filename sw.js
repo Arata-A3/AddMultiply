@@ -1,5 +1,5 @@
 // オフラインでも遊べるようにする。ページ類はネットワーク優先で、届かないときだけ保存したものを使う。
-const CACHE = 'addmultiply-v1.5';
+const CACHE = 'addmultiply-v1.6';
 const FILES = [
     './', 'index.html', 'css/style.css', 'version.json', 'manifest.webmanifest', 'icon.svg',
     'lib/break_infinity.min.js', 'js/game.js', 'js/save-store.js', 'js/version-history.js', 'js/app.js',

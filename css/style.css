@@ -297,6 +297,34 @@ button, .btn, .up, .pb, .tab, .switch { touch-action: manipulation; }
 }
 @keyframes burst { 0% { transform: scale(.5); opacity: 1; } 100% { transform: scale(60); opacity: 0; } }
 
+/* ---- グラフ ---- */
+.spark { display: inline-block; vertical-align: middle; width: 64px; height: 18px; padding: 0; margin: 0 6px 0 0; border: 0; background: none; cursor: pointer; }
+.spark svg { display: block; overflow: visible; }
+.g-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.g-head .seg button { padding: 4px 12px; min-height: 32px; min-width: 0; align-items: center; }
+.g-line-wrap { position: relative; }
+.g-line { touch-action: pan-y; min-height: 200px; }
+.g-line svg { display: block; width: 100%; height: auto; overflow: visible; }
+.g-grid { stroke: var(--line); stroke-width: 1; }
+.g-ax { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.g-mark { stroke-width: 1.5; stroke-dasharray: 3 3; opacity: .75; }
+.g-cross { stroke: var(--muted); stroke-width: 1; }
+.g-tip {
+    position: absolute; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 9px; border-radius: 8px;
+    background: var(--panel2); color: var(--text); box-shadow: var(--shadow); font-size: 13px; white-space: nowrap;
+}
+.g-tip small { color: var(--muted); font-size: 11px; }
+.g-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.lg { display: inline-flex; align-items: center; gap: 6px; }
+.lg-line { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--accent); border-radius: 2px; }
+.lg-mark { display: inline-block; width: 0; height: 12px; border-left: 2px dashed; }
+.g-bars { display: grid; gap: 6px; }
+.gb { display: grid; grid-template-columns: 1.4em minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.gb-name { font-weight: 800; text-align: center; }
+.gb-track { height: 14px; border-radius: 0 4px 4px 0; background: var(--panel2); overflow: hidden; }
+.gb-fill { display: block; height: 100%; width: 0; border-radius: 0 4px 4px 0; transition: width .3s; }
+.gb-val { font-size: 13px; color: var(--text); text-align: right; }
+
 /* ---- 狭い画面 ---- */
 @media (max-width: 768px) {
     body { font-size: 14px; }
@@ -339,4 +367,5 @@ button, .btn, .up, .pb, .tab, .switch { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
     .toast, .switch input, .switch input::after, .guide-bar span { transition: none; }
     .pop, .factor.bump, .up.bump, .pb.ready .pb-ic, .factor.bump .f-lv .num { animation: none; }
+    .gb-fill { transition: none; }
 }

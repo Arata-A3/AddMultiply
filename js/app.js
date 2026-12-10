@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '1.5';
+    const APP_VERSION = '1.6';
     const { D, LAYERS, UPGRADES, FACTOR_NAMES, FACTOR_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,6 +28,7 @@
         galaxy: '<circle cx="12" cy="12" r="1.6"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5M12 18.5A6.5 6.5 0 0 1 5.5 12M18.5 12a9 9 0 0 1-9 9M5.5 12a9 9 0 0 1 9-9M9 12a3 3 0 0 1 3-3M15 12a3 3 0 0 1-3 3"/>',
         right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
         flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+        chart: '<path d="M4 4v16h16"/><path d="M7.5 15l4-4.5 3 3L20 7"/>',
         medal: '<circle cx="12" cy="15" r="6"/><path d="M8.5 10.2L6 3h4l2 5 2-5h4l-2.5 7.2"/><path d="M12 12.5v5"/>',
     };
     function icon(name) {
@@ -480,6 +481,8 @@
         if (currentTab === 'settings') renderSettings();
         if (currentTab === 'chal') renderChal();
         if (currentTab === 'ach') renderAch();
+        if (currentTab === 'graph') renderGraph(force);
+        renderSpark();
         document.getElementById('app').classList.toggle('in-chal', !!s.chal);
     }
 
@@ -723,6 +726,202 @@
         location.reload();
     });
 
+    // ---- グラフ ----
+    // 最近の数（10 分ぶん、1 秒ごと）。ページを開いている間だけ持つ。
+    const RECENT_SEC = 600;
+    let recent = [];
+    function seedRecent() {
+        recent = s.hist.pts.filter((p) => p[0] >= s.playTime - RECENT_SEC).map((p) => p.slice());
+    }
+    function recordRecent() {
+        const last = recent[recent.length - 1];
+        if (last && s.playTime - last[0] < 1) return;
+        const ln = AM.logN(s);
+        recent.push([s.playTime, Math.max(0, ln)]);
+        while (recent.length && recent[0][0] < s.playTime - RECENT_SEC) recent.shift();
+    }
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const curLog = () => Math.max(0, AM.logN(s));
+    // 数の桁を軸の文字に（1e50 の形）
+    function axisNum(l) {
+        if (l < 3) return String(Math.round(10 ** l));
+        return `1e${l >= 1e6 ? fmtExp(l) : Math.round(l)}`;
+    }
+    function shortTime(sec) {
+        sec = Math.max(0, Math.round(sec));
+        if (sec < 60) return `${sec}秒`;
+        if (sec < 3600) return `${Math.round(sec / 60)}分`;
+        const h = sec / 3600;
+        return `${h < 10 ? Math.round(h * 10) / 10 : Math.round(h)}時間`;
+    }
+    function niceStep(span, n) {
+        const raw = span / n, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
+        return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+    }
+
+    // 上の小さな線（最近 3 分）
+    let sparkAt = 0;
+    function renderSpark() {
+        const now = performance.now();
+        if (now - sparkAt < 500) return;
+        sparkAt = now;
+        const el = $('spark');
+        const pts = recent.filter((p) => p[0] >= s.playTime - 180).concat([[s.playTime, curLog()]]);
+        const W = 64, H = 18, pad = 2;
+        if (pts.length < 3) { if (el.dataset.h !== '') { el.dataset.h = ''; el.innerHTML = ''; } return; }
+        const t0 = Math.max(s.playTime - 180, Math.min(pts[0][0], s.playTime - 20)), span = s.playTime - t0, lo = Math.min(...pts.map((p) => p[1])), hi = Math.max(...pts.map((p) => p[1]));
+        const sy = hi - lo > 1e-9 ? (H - pad * 2) / (hi - lo) : 0;
+        const xy = (p) => [((p[0] - t0) / span) * (W - pad - 3) + pad, sy ? H - pad - (p[1] - lo) * sy : H / 2];
+        const d = pts.map((p, i) => { const [x, y] = xy(p); return `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; }).join('');
+        const [ex, ey] = xy(pts[pts.length - 1]);
+        const html = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="2.2" fill="var(--accent)"/></svg>`;
+        if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+    }
+    $('spark').addEventListener('click', () => switchTab('graph'));
+
+    // 数の伸びの折れ線
+    let graphRange = 'all', graphAt = 0, graphData = null;
+    document.querySelectorAll('#seg-range button').forEach((b) => b.addEventListener('click', () => { graphRange = b.dataset.v; renderGraph(true); }));
+    function graphPoints() {
+        const now = s.playTime;
+        let pts, t0;
+        if (graphRange === '10m') { t0 = now - RECENT_SEC; pts = recent.filter((p) => p[0] >= t0); }
+        else if (graphRange === '1h') { t0 = now - 3600; pts = s.hist.pts.filter((p) => p[0] >= t0); }
+        else { t0 = 0; pts = s.hist.pts.slice(); }
+        pts = pts.concat([[now, curLog()]]);
+        // 手前に記録がないときは、最初の点から始める
+        if (graphRange !== 'all') t0 = Math.max(t0, Math.min(pts[0][0], now - 1));
+        const ev = s.hist.ev.filter((e) => e[0] >= t0 && e[0] <= now);
+        return { pts, ev, t0, t1: Math.max(now, t0 + 1) };
+    }
+    function renderGraph(force) {
+        const now = performance.now();
+        document.querySelectorAll('#seg-range button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === graphRange)));
+        renderBars();
+        if (!force && now - graphAt < 1000) return;
+        graphAt = now;
+        const box = $('g-line');
+        const W = Math.max(240, box.clientWidth), H = W < 500 ? 200 : 240;
+        const { pts, ev, t0, t1 } = graphPoints();
+        const maxL = Math.max(1, ...pts.map((p) => p[1]));
+        // 桁が 1000 を超えたら、桁の数を対数で取る（序盤も終盤も見えるように）
+        const logY = maxL > 1000;
+        const yv = (l) => (logY ? Math.log10(Math.max(1, l)) : l);
+        let yTop, ticks = [];
+        if (logY) {
+            yTop = Math.ceil(Math.log10(maxL));
+            const st = Math.max(1, Math.ceil(yTop / 4));
+            for (let k = 0; k <= yTop; k += st) ticks.push([k, axisNum(10 ** k)]);
+        } else {
+            const st = niceStep(maxL, 4);
+            yTop = Math.ceil(maxL / st) * st;
+            for (let v = 0; v <= yTop + 1e-9; v += st) ticks.push([v, axisNum(v)]);
+        }
+        const padL = 8 + Math.max(...ticks.map((t) => textW(t[1]))) * 7, padR = 12, padT = 10, padB = 24;
+        const pw = W - padL - padR, ph = H - padT - padB;
+        const X = (t) => padL + ((t - t0) / (t1 - t0)) * pw;
+        const Y = (l) => padT + ph - (yv(l) / yTop) * ph;
+        let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="数の伸びのグラフ">`;
+        for (const [v, lab] of ticks) {
+            const y = padT + ph - (v / yTop) * ph;
+            svg += `<line x1="${padL}" x2="${W - padR}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" class="g-grid"/><text x="${padL - 6}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="g-ax">${esc(lab)}</text>`;
+        }
+        // 横軸: 全部は遊んだ時間、ほかは何分前
+        const span = t1 - t0, want = span / (W < 500 ? 4 : 6);
+        const xst = [10, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400].find((v) => v >= want) || niceStep(span, 5);
+        for (let v = 0; v <= span + 1e-9; v += xst) {
+            const t = graphRange === 'all' ? t0 + v : t1 - v;
+            const x = X(t);
+            const lab = graphRange === 'all' ? (v === 0 ? '0' : shortTime(v)) : (v === 0 ? '今' : `${shortTime(v)}前`);
+            const anchor = x < padL + 10 ? 'start' : x > W - padR - 10 ? 'end' : 'middle';
+            svg += `<text x="${x.toFixed(1)}" y="${H - 6}" text-anchor="${anchor}" class="g-ax">${lab}</text>`;
+        }
+        // 上の段に変えた印（近すぎる印は、上の段のものだけ残す）
+        const marks = new Map();
+        for (const [t, k] of ev) { const b = Math.round(X(t) / 6); if (!marks.has(b) || marks.get(b)[1] < k) marks.set(b, [t, k]); }
+        for (const [t, k] of [...marks.values()].sort((a, b) => a[1] - b[1])) {
+            const x = X(t).toFixed(1);
+            svg += `<line x1="${x}" x2="${x}" y1="${padT}" y2="${padT + ph}" stroke="var(--l${k})" class="g-mark"/>`;
+        }
+        const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
+        svg += `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+        const last = pts[pts.length - 1];
+        svg += `<circle cx="${X(last[0]).toFixed(1)}" cy="${Y(last[1]).toFixed(1)}" r="4" fill="var(--accent)" stroke="var(--panel)" stroke-width="2"/>`;
+        svg += `<g class="g-hover" style="display: none"><line class="g-cross" y1="${padT}" y2="${padT + ph}"/><circle r="4.5" fill="var(--accent)" stroke="var(--panel)" stroke-width="2"/></g></svg>`;
+        box.innerHTML = svg;
+        graphData = { pts, X, Y, padL, W, padR };
+        // 凡例
+        const leg = [`<span class="lg"><i class="lg-line"></i>数</span>`];
+        for (let k = 1; k <= 4; k++) if (s.seen >= k) leg.push(`<span class="lg"><i class="lg-mark" style="border-color: var(--l${k})"></i>${LAYERS[k].name}に変えた</span>`);
+        const lh = leg.join('');
+        const lgEl = $('g-legend');
+        if (lgEl.dataset.h !== lh) { lgEl.dataset.h = lh; lgEl.innerHTML = lh; }
+        setText($('g-note'), logY ? '桁がとても大きいので、縦は桁の数を 10 倍ずつの目盛りで表しています。' : '縦の目盛りは、数の桁です。');
+    }
+    // なぞると、その時の数を出す
+    function graphHover(e) {
+        if (!graphData) return;
+        const box = $('g-line'), svg = box.querySelector('svg');
+        if (!svg) return;
+        const r = svg.getBoundingClientRect();
+        const x = (e.clientX - r.left) * (graphData.W / r.width);
+        const { pts, X, Y } = graphData;
+        let best = pts[0], bd = Infinity;
+        for (const p of pts) { const dd = Math.abs(X(p[0]) - x); if (dd < bd) { bd = dd; best = p; } }
+        const g = svg.querySelector('.g-hover');
+        g.style.display = '';
+        const px = X(best[0]), py = Y(best[1]);
+        g.querySelector('line').setAttribute('x1', px); g.querySelector('line').setAttribute('x2', px);
+        g.querySelector('circle').setAttribute('cx', px); g.querySelector('circle').setAttribute('cy', py);
+        const tip = $('g-tip');
+        const ago = s.playTime - best[0];
+        tip.innerHTML = `<b class="num">${esc(fmt(D(10).pow(best[1])))}</b><small>${ago < 1 ? '今' : graphRange === 'all' ? `遊んで ${esc(fmtTime(best[0]))}` : `${esc(fmtTime(ago))}前`}</small>`;
+        tip.hidden = false;
+        const sx = r.width / graphData.W;
+        const tx = px * sx, tw = tip.offsetWidth;
+        tip.style.left = `${Math.min(Math.max(0, tx - tw / 2), r.width - tw)}px`;
+        tip.style.top = `${Math.max(0, py * sx - tip.offsetHeight - 12)}px`;
+        graphAt = performance.now();   // なぞっている間は描き直さない
+    }
+    function graphLeave() {
+        $('g-tip').hidden = true;
+        const g = $('g-line').querySelector('.g-hover');
+        if (g) g.style.display = 'none';
+    }
+    $('g-line').addEventListener('pointermove', graphHover);
+    $('g-line').addEventListener('pointerdown', graphHover);
+    $('g-line').addEventListener('pointerleave', graphLeave);
+    window.addEventListener('resize', () => { if (currentTab === 'graph') renderGraph(true); });
+
+    // 因子の大きさの棒（桁の数で比べる）
+    const barRows = [];
+    function buildBars() {
+        const list = $('g-bars');
+        for (let i = 0; i < FACTOR_COUNT; i++) {
+            const row = document.createElement('div');
+            row.className = 'gb';
+            row.innerHTML = `<span class="gb-name" style="color: var(--f${i})">${FACTOR_NAMES[i]}</span><span class="gb-track"><span class="gb-fill" style="background: var(--f${i})"></span></span><span class="gb-val num"></span>`;
+            list.appendChild(row);
+            barRows.push({ row, fill: row.querySelector('.gb-fill'), val: row.querySelector('.gb-val') });
+        }
+    }
+    function renderBars() {
+        const c = AM.factorCount(s);
+        const logs = s.factors.map((f) => f.v.log10());
+        let mx = 1;
+        for (let i = 0; i < c; i++) mx = Math.max(mx, logs[i]);
+        for (let i = 0; i < FACTOR_COUNT; i++) {
+            const r = barRows[i];
+            const on = i < c;
+            if (r.row.hidden === on) r.row.hidden = !on;
+            if (!on) continue;
+            const w = `${Math.max(0.6, (logs[i] / mx) * 100).toFixed(2)}%`;
+            if (r.fill.style.width !== w) r.fill.style.width = w;
+            setNum(r.val, fmt(s.factors[i].v, 2));
+            r.row.title = `${FACTOR_NAMES[i]} ${fmt(s.factors[i].v, 2)}。${Math.floor(logs[i]) + 1} 桁`;
+        }
+    }
+
     // ---- 留守の間のまとめ ----
     function snapshot() {
         return { n: s.n, rate: AM.production(s).mul(AM.speed(s)), amt: [1, 2, 3, 4].map((k) => s.layers[k].amt), count: [1, 2, 3, 4].map((k) => s.layers[k].count), chal: { ...s.chalDone } };
@@ -790,6 +989,7 @@
         if (!(dt > 0)) return;
         if (dt > 2) catchUpAway(dt, 3600);   // 裏に回っていた分（タブの切り替え・最小化）
         else AM.tick(s, dt);
+        recordRecent();
         const unlocked = AM.chalUnlocked(s);
         if (unlocked && !chalWasUnlocked) { chalWasUnlocked = true; setTimeout(() => notify('チャレンジが開きました。縛りのある中で目標を目指すと、ずっと続くご褒美がもらえます', 5000), 1200); }
         announce();
@@ -814,6 +1014,7 @@
         buildBar();
         buildChal();
         buildAch();
+        buildBars();
         const raw = await loadGame();
         applyAppearance();
         SaveStore.persist();
@@ -827,6 +1028,7 @@
             const away = (Date.now() - s.lastSeen) / 1000;
             if (away > 5) catchUpAway(away);
         }
+        seedRecent();
         AM.checkAch(s);   // 前の版で届いていた実績も数える
         chalWasUnlocked = AM.chalUnlocked(s);
         announce();
