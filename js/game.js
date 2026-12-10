@@ -63,6 +63,66 @@
     // 1 回きりの強化（残す強化の対象）
     const ONE_TIME = { 1: ['m_unlock', 'm_auto', 'm_power'], 2: ['p_unlock', 'p_auto', 'p_keep'], 3: ['h_auto', 'h_keep'] };
 
+    // ---- チャレンジ ----
+    // 1 つのチャレンジは CHAL_MAX 回までクリアでき、回ごとに目標が上がり、ご褒美が重なる。
+    // rule: 縛り。goals: 回ごとの目標の数（log10）。per: 1 回ごとのご褒美の倍率。
+    const CHAL_MAX = 5;
+    const CHALLENGES = [
+        null,
+        { id: 1, name: '因子は 4 つだけ', rule: '使える因子が A から D の 4 つだけになる', goals: [40, 80, 150, 300, 600], per: 4, reward: '因子に毎秒足す量' },
+        { id: 2, name: '掛けて増やせない', rule: '「掛けて増やす」が効かず、因子は足し算だけで育つ', goals: [20, 30, 45, 70, 110], per: 1.15, reward: '「掛けて増やす」の割合' },
+        { id: 3, name: 'べき乗なし', rule: '因子を掛けた数を何乗もできない', goals: [40, 80, 150, 300, 600], per: 1.03, reward: '因子を掛けた数を何乗するか' },
+        { id: 4, name: '足す量が増えない', rule: '「足す量を増やす」が効かない', goals: [50, 100, 200, 400, 800], per: 1.15, reward: 'すべてが進む速さ' },
+        { id: 5, name: 'すべての縛り', rule: 'ほかの 4 つの縛りがすべてかかる', goals: [15, 20, 30, 45, 70], per: 3, reward: '手に入るかけら・結晶・星' },
+    ];
+    const CHAL_RULES = { 1: ['four'], 2: ['nogrow'], 3: ['nopow'], 4: ['norate'], 5: ['four', 'nogrow', 'nopow', 'norate'] };
+    function chalRule(s, r) { return !!s.chal && CHAL_RULES[s.chal].includes(r); }
+    function chalDone(s, id) { return s.chalDone[id] || 0; }
+    function chalGoal(s, id) { return CHALLENGES[id].goals[Math.min(chalDone(s, id), CHAL_MAX - 1)]; }
+    function chalReward(s, id) { return CHALLENGES[id].per ** chalDone(s, id); }
+    function chalUnlocked(s) { return s.layers[2].count > 0 || Object.keys(s.chalDone).length > 0; }
+
+    // ---- 実績 ----
+    const ACH_MULT = 1.1;   // 実績 1 つごとに毎秒の生産に掛ける
+    const lg = (s) => (s.n.gt(0) ? s.n.log10() : -Infinity);
+    const ACHIEVEMENTS = [
+        { id: 'f_b', name: '2 つ目の因子', desc: '因子 B を育てる', test: (s) => s.factors[1].L > 0 },
+        { id: 'f_d', name: '4 つを掛ける', desc: '因子 A から D をすべて育てる', test: (s) => s.factors[3].L > 0 },
+        { id: 'n6', name: '百万', desc: '数を 1e6 にする', test: (s) => lg(s) >= 6 },
+        { id: 'l1_1', name: 'はじめてのかけら', desc: 'かけらに変える', test: (s) => s.layers[1].count > 0 },
+        { id: 'f_e', name: '5 つ目の因子', desc: '因子 E を使えるようにする', test: (s) => s.up.m_unlock > 0 },
+        { id: 'auto', name: 'おまかせ', desc: '「自動で育てる」を手に入れる', test: (s) => s.up.m_auto > 0 },
+        { id: 'a100', name: '育ての名人', desc: '因子 A を Lv 100 にする', test: (s) => s.factors[0].L >= 100 },
+        { id: 'n25', name: '25 桁', desc: '数を 1e25 にする', test: (s) => lg(s) >= 25 },
+        { id: 'l1_10', name: 'かけら集め', desc: 'かけらに 10 回変える', test: (s) => s.layers[1].count >= 10 },
+        { id: 'l2_1', name: 'はじめての結晶', desc: '結晶に変える', test: (s) => s.layers[2].count > 0 },
+        { id: 'f_h', name: '8 つを掛ける', desc: '因子 H を使えるようにする', test: (s) => s.up.p_unlock >= 2 },
+        { id: 'n100', name: '100 桁', desc: '数を 1e100 にする', test: (s) => lg(s) >= 100 },
+        { id: 'c1', name: 'はじめてのクリア', desc: 'チャレンジを 1 つクリアする', test: (s) => Object.keys(s.chalDone).length >= 1 },
+        { id: 'l2_10', name: '結晶集め', desc: '結晶に 10 回変える', test: (s) => s.layers[2].count >= 10 },
+        { id: 'l3_1', name: 'はじめての星', desc: '星に変える', test: (s) => s.layers[3].count > 0 },
+        { id: 'n500', name: '500 桁', desc: '数を 1e500 にする', test: (s) => lg(s) >= 500 },
+        { id: 'speed', name: '時を駆ける', desc: '「時間を速める」を最大にする', test: (s) => s.up.h_speed >= 8 },
+        { id: 'c5', name: 'ひと通り', desc: '5 つのチャレンジをすべてクリアする', test: (s) => Object.keys(s.chalDone).length >= 5 },
+        { id: 'c25', name: '縛りの達人', desc: 'すべてのチャレンジを 5 回ずつクリアする', test: (s) => CHALLENGES.slice(1).every((c) => chalDone(s, c.id) >= CHAL_MAX) },
+        { id: 'l3_10', name: '星集め', desc: '星に 10 回変える', test: (s) => s.layers[3].count >= 10 },
+        { id: 'l4_1', name: 'はじめての銀河', desc: '銀河に変える', test: (s) => s.layers[4].count > 0 },
+        { id: 'n5000', name: '5000 桁', desc: '数を 1e5000 にする', test: (s) => lg(s) >= 5000 },
+        { id: 'l4_5', name: '銀河をめぐる', desc: '銀河に 5 回変える', test: (s) => s.layers[4].count >= 5 },
+        { id: 'n1e5', name: '10 万桁', desc: '数を 1e100000 にする', test: (s) => lg(s) >= 1e5 },
+        { id: 'goal', name: '果てまで', desc: '数を 1e1000000 にする', test: (s) => s.reached },
+    ];
+    function achCount(s) { return ACHIEVEMENTS.reduce((n, a) => n + (s.ach[a.id] ? 1 : 0), 0); }
+    function achLog(s) { return achCount(s) * Math.log10(ACH_MULT); }
+    // 新しく手に入った実績を s.ach に入れ、s.newAch に積む（画面が知らせて空にする）
+    function checkAch(s) {
+        for (const a of ACHIEVEMENTS) {
+            if (s.ach[a.id] || !a.test(s)) continue;
+            s.ach[a.id] = 1;
+            (s.newAch || (s.newAch = [])).push(a.id);
+        }
+    }
+
     function fmtPlain(x, digits = 0) {
         if (x >= 1e5) return x.toExponential(2).replace('e+', 'e');
         return digits ? x.toFixed(digits) : String(Math.round(x));
@@ -89,6 +149,9 @@
             notation: 'sci',
             appearance: 'system',
             lastSeen: 0,
+            ach: {},             // 手に入れた実績
+            chal: 0,             // 挑んでいるチャレンジ（0 はなし）
+            chalDone: {},        // クリアしたチャレンジ
         };
     }
 
@@ -124,22 +187,24 @@
         s.appearance = ['light', 'dark'].includes(p.appearance) ? p.appearance : 'system';
         s.lastSeen = Math.max(0, num(p.lastSeen));
         s.appVersion = typeof p.appVersion === 'string' ? p.appVersion : '';
+        if (p.ach && typeof p.ach === 'object') ACHIEVEMENTS.forEach((a) => { if (p.ach[a.id]) s.ach[a.id] = 1; });
+        if (p.chalDone && typeof p.chalDone === 'object') for (let i = 1; i < CHALLENGES.length; i++) { const c = Math.min(CHAL_MAX, Math.max(0, Math.floor(num(p.chalDone[i])))); if (c) s.chalDone[i] = c; }
+        const ch = Math.floor(num(p.chal));
+        s.chal = ch >= 1 && ch < CHALLENGES.length ? ch : 0;
         return s;
     }
 
     // ---- 計算 ----
     const lv = (s, id) => s.up[id] || 0;
-    function factorCount(s) { return 4 + lv(s, 'm_unlock') + lv(s, 'p_unlock'); }
-    function addRateMul(s) { return D(2).pow(lv(s, 'm_rate')); }
+    function factorCount(s) { return chalRule(s, 'four') ? 4 : 4 + lv(s, 'm_unlock') + lv(s, 'p_unlock'); }
+    function addRateMul(s) { return D(2).pow(chalRule(s, 'norate') ? 0 : lv(s, 'm_rate')).mul(chalReward(s, 1)); }
     function addRate(s, i) { return addRateMul(s).mul(s.factors[i].L); }
-    function growRate(s) { return growBase(lv(s, 'm_grow')) * 1.5 ** lv(s, 'p_grow'); }
-    function exponent(s) { return 1.1 ** (lv(s, 'p_exp') + lv(s, 'h_exp') + lv(s, 'x_exp')); }
-    function speed(s) { return 1 + 0.5 * lv(s, 'h_speed'); }
-    function logMult(s) {
-        let l = 0;
-        if (lv(s, 'm_power')) l += s.layers[1].total.add(1).log10();
-        return l;
-    }
+    function growRate(s) { return chalRule(s, 'nogrow') ? 0 : growBase(lv(s, 'm_grow')) * 1.5 ** lv(s, 'p_grow') * chalReward(s, 2); }
+    function exponent(s) { return chalRule(s, 'nopow') ? 1 : 1.1 ** (lv(s, 'p_exp') + lv(s, 'h_exp') + lv(s, 'x_exp')) * chalReward(s, 3); }
+    function speed(s) { return (1 + 0.5 * lv(s, 'h_speed')) * chalReward(s, 4); }
+    // かけらの力（log10）
+    function logPowerMult(s) { return lv(s, 'm_power') ? s.layers[1].total.add(1).log10() : 0; }
+    function logMult(s) { return logPowerMult(s) + achLog(s); }
     function logFactorProduct(s) {
         let l = 0;
         const c = factorCount(s);
@@ -153,6 +218,7 @@
     function gainMult(s, k) {
         let all = D(2).pow(lv(s, 'x_all'));
         if (k < 4) all = all.mul(passiveMult(s, k));
+        if (k < 4) all = all.mul(chalReward(s, 5));
         if (k === 1) return D(2).pow(lv(s, 'p_gain')).mul(all);
         if (k === 2) return D(2).pow(lv(s, 'h_gain')).mul(all);
         if (k === 3) return D(2).pow(lv(s, 'x_gain')).mul(all);
@@ -274,7 +340,9 @@
         if (ln > s.bestLog) s.bestLog = ln;
         updateSeen(s);
         if (!s.reached && ln >= GOAL_LOG) s.reached = true;
+        if (s.chal && ln >= chalGoal(s, s.chal)) completeChallenge(s);
         runAutos(s);
+        checkAch(s);
     }
     function updateSeen(s) {
         const ln = logN(s);
@@ -285,6 +353,7 @@
     }
     function runAutos(s) {
         if (lv(s, 'm_auto') && s.auto.buy) buyAllFactors(s);
+        if (s.chal) return;   // チャレンジ中は自動で変えない（終わってしまうため）
         // 上の段から順に（上の段の転生で下は消えるため）
         if (lv(s, 'x_auto') && s.auto.l3) { const g = pendingGain(s, 3); if (g.gte(1) && g.gt(s.layers[3].amt)) prestige(s, 3); }
         if (lv(s, 'h_auto') && s.auto.l2) { const g = pendingGain(s, 2); if (g.gte(1) && g.gt(s.layers[2].amt)) prestige(s, 2); }
@@ -303,6 +372,7 @@
     function prestige(s, k) {
         const g = pendingGain(s, k);
         if (g.lt(1)) return false;
+        s.chal = 0;   // 上の段に変えるとチャレンジは終わる
         const L = s.layers[k];
         L.amt = L.amt.add(g);
         L.total = L.total.add(g);
@@ -323,6 +393,26 @@
         if (k > s.seen) s.seen = k;
         return true;
     }
+    // ---- チャレンジの出入り ----
+    function startChallenge(s, id) {
+        if (!chalUnlocked(s) || !CHALLENGES[id] || chalDone(s, id) >= CHAL_MAX) return false;
+        s.chal = id;
+        resetRun(s);
+        return true;
+    }
+    function leaveChallenge(s) {
+        if (!s.chal) return false;
+        s.chal = 0;
+        resetRun(s);
+        return true;
+    }
+    function completeChallenge(s) {
+        const id = s.chal;
+        s.chalDone[id] = chalDone(s, id) + 1;
+        s.chal = 0;
+        resetRun(s);
+        (s.newChal || (s.newChal = [])).push(id);
+    }
     function resetRun(s) {
         s.n = D(0);
         s.runTime = 0;
@@ -341,6 +431,7 @@
 
     return {
         Decimal, D, toDec, FACTOR_NAMES, FACTOR_COUNT, LAYERS, UPGRADES, UP, GOAL_LOG,
+        CHALLENGES, CHAL_MAX, ACHIEVEMENTS, ACH_MULT, chalUnlocked, chalDone, chalGoal, chalReward, startChallenge, leaveChallenge, achCount, achLog, logPowerMult, checkAch,
         makeDefault, fromSave, lv, factorCount, addRate, addRateMul, growRate, exponent, speed, logMult,
         logFactorProduct, logProduction, production, gainMult, passiveMult, PASSIVE_POW, logN, pendingGain, nextGainLog,
         factorCost, factorAvailable, buyFactor, buyFactorMax, buyAllFactors,
