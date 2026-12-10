@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '1.3';
+    const APP_VERSION = '1.4';
     const { D, LAYERS, UPGRADES, FACTOR_NAMES, FACTOR_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,7 +27,6 @@
         star: '<path d="M12 3l2.7 5.6 6.1.8-4.4 4.3 1 6.1L12 16.9l-5.4 2.9 1-6.1-4.4-4.3 6.1-.8z"/>',
         galaxy: '<circle cx="12" cy="12" r="1.6"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5M12 18.5A6.5 6.5 0 0 1 5.5 12M18.5 12a9 9 0 0 1-9 9M5.5 12a9 9 0 0 1 9-9M9 12a3 3 0 0 1 3-3M15 12a3 3 0 0 1-3 3"/>',
         right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
-        logo: '<path d="M4 8h6M7 5v6"/><path d="M14.5 14.5l5 5M19.5 14.5l-5 5"/><path d="M4 19L19 4" opacity=".45"/>',
     };
     function icon(name) {
         return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;

@@ -50,8 +50,7 @@ textarea, input { user-select: text; -webkit-user-select: text; }
 .top { display: grid; grid-template-columns: auto 1fr; grid-template-areas: "brand num" "formula formula"; align-items: center; gap: 4px 16px; }
 .brand { grid-area: brand; display: flex; align-items: center; gap: 8px; }
 .brand h1 { margin: 0; font-size: 18px; letter-spacing: .02em; }
-.logo { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: var(--accent-text); }
-.logo .ic { width: 24px; height: 24px; }
+.logo { display: block; width: 34px; height: 34px; border-radius: 9px; }
 .main-num { grid-area: num; text-align: right; }
 .main-num .label { font-size: 12px; color: var(--muted); }
 .main-num .value { font-size: 30px; font-weight: 700; line-height: 1.15; min-width: 6.2em; display: inline-block; }
