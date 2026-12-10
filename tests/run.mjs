@@ -80,7 +80,7 @@ console.log('初めて開く');
 await fresh();
 await open();
 check('エラーが出ない', errors.length === 0, errors.join(' | '));
-check('版の表示', (await ev(`document.getElementById('version').textContent`)) === 'v1.4');
+check('版の表示', (await ev(`document.getElementById('version').textContent`)) === 'v1.5');
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
 const appVer = /APP_VERSION\s*=\s*'([^']+)'/.exec(readFileSync(join(ROOT, 'js/app.js'), 'utf8'))[1];
 const vers = [...html.matchAll(/\?v=([\d.]+)/g)].map((m) => m[1]);
@@ -113,6 +113,32 @@ const n1 = await ev(`__am.s.n.toNumber()`);
 await sleep(2200);
 check('時間とともに数が増える', (await ev(`__am.s.n.toNumber()`)) > n1);
 
+// 実績とチャレンジ
+console.log('実績とチャレンジ');
+check('因子 B で実績が手に入る', await ev(`!!__am.s.ach.f_b`));
+check('実績のタブが出る', !(await ev(`document.querySelector('[data-tab=ach]').hidden`)));
+check('はじめはチャレンジのタブが出ていない', await ev(`document.querySelector('[data-tab=chal]').hidden`));
+await ev(`__am.s.layers[2].count = 1; __am.s.seen = 2; __am.render(true)`);
+check('結晶を手に入れるとチャレンジが開く', !(await ev(`document.querySelector('[data-tab=chal]').hidden`)));
+await ev(`__am.switchTab('chal')`);
+await click('#chal-list .chal:nth-of-type(1) .chal-btn');
+await sleep(450);
+await click('#confirm-yes');
+await sleep(100);
+check('チャレンジを始める', await ev(`__am.s.chal === 1 && AM.factorCount(__am.s) === 4 && __am.s.n.lt(10)`));
+check('チャレンジの途中は案内に出る', /チャレンジ「因子は 4 つだけ」/.test(await ev(`document.getElementById('guide-text').textContent`)));
+await shot('390x844-chal');
+await ev(`__am.s.n = AM.D('1e41'); __am.step(); __am.render(true)`);
+check('目標に届くとクリア', await ev(`__am.s.chal === 0 && __am.s.chalDone[1] === 1`));
+check('クリアを知らせる', /チャレンジ「因子は 4 つだけ」をクリア/.test(await ev(`document.getElementById('toast').textContent`)));
+check('ご褒美が効く', (await ev(`AM.addRateMul(__am.s).toNumber()`)) === 4);
+check('次の目標が上がる', /1\.00e80/.test(await ev(`document.querySelector('#chal-list .chal .chal-goal').textContent`)));
+await ev(`__am.switchTab('ach')`);
+await sleep(100);
+await shot('390x844-ach');
+check('実績の一覧に手に入れたものが出る', (await ev(`document.querySelectorAll('#ach-list .ach.got').length`)) >= 2);
+await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.s.n = AM.D(1000); __am.switchTab('factors')`);
+
 // 3. 保存して開き直す
 console.log('セーブ');
 await ev(`__am.s.n = AM.D('1e5'); __am.saveGame()`);
@@ -140,6 +166,11 @@ await pre(`if (!sessionStorage.getItem('away')) { sessionStorage.setItem('away',
 await open(URL0, 1500);
 await pre(null);
 check('離れていた 1 時間の分が入る', (await ev(`__am.s.n.toNumber()`)) > before * 10);
+check('留守の間のまとめを出す', await ev(`document.getElementById('dlg-away').open && /数/.test(document.getElementById('away-rows').textContent)`));
+await sleep(450);
+await shot('390x844-away');
+await click('#away-close');
+check('まとめを閉じられる', !(await ev(`document.getElementById('dlg-away').open`)));
 // 書き出しと読み込み
 const code = await ev(`SaveStore.toCode(JSON.stringify(Object.assign(JSON.parse(JSON.stringify(__am.s)), { n: '1e42' })))`);
 check('セーブコードの形', code.startsWith('AM1:'));

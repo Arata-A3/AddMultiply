@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '1.4';
+    const APP_VERSION = '1.5';
     const { D, LAYERS, UPGRADES, FACTOR_NAMES, FACTOR_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -27,6 +27,8 @@
         star: '<path d="M12 3l2.7 5.6 6.1.8-4.4 4.3 1 6.1L12 16.9l-5.4 2.9 1-6.1-4.4-4.3 6.1-.8z"/>',
         galaxy: '<circle cx="12" cy="12" r="1.6"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5M12 18.5A6.5 6.5 0 0 1 5.5 12M18.5 12a9 9 0 0 1-9 9M5.5 12a9 9 0 0 1 9-9M9 12a3 3 0 0 1 3-3M15 12a3 3 0 0 1-3 3"/>',
         right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+        flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+        medal: '<circle cx="12" cy="15" r="6"/><path d="M8.5 10.2L6 3h4l2 5 2-5h4l-2.5 7.2"/><path d="M12 12.5v5"/>',
     };
     function icon(name) {
         return `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ''}</svg>`;
@@ -115,7 +117,7 @@
     function serialize() {
         s.lastSeen = Date.now();
         s.appVersion = APP_VERSION;
-        return JSON.stringify(s);
+        return JSON.stringify(s, (k, v) => (k === 'newAch' || k === 'newChal' ? undefined : v));
     }
     function saveGame(showNotify = false) {
         if (resetting || !s) return;
@@ -288,7 +290,10 @@
     async function doPrestige(k) {
         if (!AM.canPrestige(s, k)) return;
         const L = LAYERS[k];
-        if (s.layers[k].count === 0) {
+        if (s.chal) {
+            const ok = await ask(`${L.name}に変える`, `チャレンジ「${AM.CHALLENGES[s.chal].name}」の途中です。変えると、クリアしないままチャレンジが終わります。`, '変える');
+            if (!ok) return;
+        } else if (s.layers[k].count === 0) {
             const ok = await ask(`${L.name}に変える`, `${RESET_TEXT[k]}代わりに${L.cur}を ${fmt(AM.pendingGain(s, k))} 個手に入れます。`, '変える');
             if (!ok) return;
         }
@@ -311,6 +316,7 @@
             const on = t.dataset.tab === name;
             t.classList.toggle('on', on);
             t.setAttribute('aria-selected', on ? 'true' : 'false');
+            if (on) { const bar = $('tabs'), l = t.offsetLeft - bar.offsetLeft; if (l < bar.scrollLeft || l + t.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = l - (bar.clientWidth - t.offsetWidth) / 2; }
         });
         document.querySelectorAll('.pane').forEach((p) => { p.hidden = p.id !== `pane-${name}`; });
         $('panes').scrollTop = 0;
@@ -356,6 +362,10 @@
     }
     function guideInfo() {
         const ln = AM.logN(s);
+        if (s.chal) {
+            const c = AM.CHALLENGES[s.chal], g = AM.chalGoal(s, s.chal);
+            return { text: `チャレンジ「${c.name}」の途中です。数 ${fmtLog(g)} でクリア${eta(g)}`, prog: Math.max(0, ln) / g, tab: 'chal' };
+        }
         const c = AM.factorCount(s);
         if (s.layers[1].count === 0 && !AM.canPrestige(s, 1)) {
             for (let i = 1; i < c; i++) {
@@ -443,7 +453,7 @@
         // タブの表示
         document.querySelectorAll('.tab').forEach((t) => {
             const m = /^l(\d)$/.exec(t.dataset.tab);
-            const hide = m ? s.seen < Number(m[1]) : false;
+            const hide = m ? s.seen < Number(m[1]) : t.dataset.tab === 'chal' ? !AM.chalUnlocked(s) : t.dataset.tab === 'ach' ? AM.achCount(s) === 0 : false;
             if (t.hidden !== hide) t.hidden = hide;
         });
 
@@ -468,11 +478,14 @@
         const m = /^l(\d)$/.exec(currentTab);
         if (m) renderLayer(Number(m[1]));
         if (currentTab === 'settings') renderSettings();
+        if (currentTab === 'chal') renderChal();
+        if (currentTab === 'ach') renderAch();
+        document.getElementById('app').classList.toggle('in-chal', !!s.chal);
     }
 
     function renderFormula() {
         const c = AM.factorCount(s);
-        const ex = AM.exponent(s), lm = AM.logMult(s), sp = AM.speed(s);
+        const ex = AM.exponent(s), lm = AM.logPowerMult(s), la = AM.achLog(s), sp = AM.speed(s);
         const vals = [];
         for (let i = 0; i < c; i++) vals.push(`<span class="fx-f" style="color: var(--f${i})"><small>${FACTOR_NAMES[i]}</small><b>${fxNum('f' + i, fmt(s.factors[i].v, 2))}</b></span>`);
         const pw = ex > 1.0001;
@@ -483,7 +496,8 @@
         }
         let html = vals.join('<i>×</i>');
         if (lm > 0.0001) html += `<i>×</i>${fxNum('lm', fmt(D(10).pow(lm), 1))}<small>かけらの力</small>`;
-        if (sp > 1) html += `<i>×</i><span class="num">${sp.toFixed(1)}</span><small>速さ</small>`;
+        if (la > 0) html += `<i>×</i>${fxNum('la', fmt(D(10).pow(la), 2))}<small>実績</small>`;
+        if (sp > 1.0001) html += `<i>×</i><span class="num">${sp.toFixed(2)}</span><small>速さ</small>`;
         html += `<span class="fx-total"><i>=</i> 毎秒 <b>${fxNum('tot', fmt(AM.production(s).mul(sp), 1))}</b></span>`;
         const f = $('formula');
         if (f.dataset.h !== html) { f.dataset.h = html; f.innerHTML = html; }
@@ -547,6 +561,87 @@
         });
     }
 
+    // ---- チャレンジ ----
+    const chalUi = [];
+    function buildChal() {
+        const list = $('chal-list');
+        for (let id = 1; id < AM.CHALLENGES.length; id++) {
+            const c = AM.CHALLENGES[id];
+            const el = document.createElement('div');
+            el.className = 'card chal';
+            el.innerHTML = `
+              <div class="chal-top"><h2>${esc(c.name)}</h2><span class="chal-count num"></span></div>
+              <p class="chal-rule">${esc(c.rule)}</p>
+              <dl class="lh-stats">
+                <div><dt>目標</dt><dd class="num chal-goal"></dd></div>
+                <div><dt>ご褒美</dt><dd class="chal-reward"></dd></div>
+              </dl>
+              <div class="chal-pips"></div>
+              <div class="btn-row end"><button type="button" class="btn chal-btn"></button></div>`;
+            const pips = el.querySelector('.chal-pips');
+            for (let i = 0; i < AM.CHAL_MAX; i++) pips.appendChild(document.createElement('span'));
+            el.querySelector('.chal-btn').addEventListener('click', () => chalAction(id));
+            list.appendChild(el);
+            chalUi[id] = { el, count: el.querySelector('.chal-count'), goal: el.querySelector('.chal-goal'), reward: el.querySelector('.chal-reward'), pips: [...pips.children], btn: el.querySelector('.chal-btn') };
+        }
+    }
+    async function chalAction(id) {
+        const c = AM.CHALLENGES[id];
+        if (s.chal === id) {
+            const ok = await ask('チャレンジをやめる', `「${c.name}」をやめて、数と因子を最初に戻します。`, 'やめる');
+            if (!ok || s.chal !== id) return;
+            AM.leaveChallenge(s);
+        } else {
+            const body = `数と因子が最初に戻ります。${c.rule}中で、数を ${fmtLog(AM.chalGoal(s, id))} にするとクリアです。` + (s.chal ? `今の「${AM.CHALLENGES[s.chal].name}」は終わります。` : '');
+            const ok = await ask(`「${c.name}」を始める`, body, '始める');
+            if (!ok) return;
+            if (!AM.startChallenge(s, id)) return;
+        }
+        resetNumWidths();
+        syncSwitches();
+        render(true);
+        saveGame();
+    }
+    function chalRewardText(id) {
+        const c = AM.CHALLENGES[id], done = AM.chalDone(s, id);
+        const per = c.per < 2 ? c.per.toFixed(2) : String(c.per);
+        const cur = c.per ** done;
+        const curT = Number.isInteger(cur) ? (cur < 1e5 ? String(cur) : fmt(cur)) : cur.toFixed(2);
+        return `クリアするたびに${c.reward}が ×${per}。今は ×${curT}`;
+    }
+    function renderChal() {
+        for (let id = 1; id < AM.CHALLENGES.length; id++) {
+            const u = chalUi[id], done = AM.chalDone(s, id), maxed = done >= AM.CHAL_MAX, on = s.chal === id;
+            u.el.classList.toggle('on', on);
+            u.el.classList.toggle('maxed', maxed);
+            setText(u.count, `${done} / ${AM.CHAL_MAX} 回`);
+            setText(u.goal, maxed ? 'すべてクリア' : `数 ${fmtLog(AM.chalGoal(s, id))}`);
+            setText(u.reward, chalRewardText(id));
+            u.pips.forEach((p, i) => p.classList.toggle('on', i < done));
+            setText(u.btn, on ? 'やめる' : maxed ? 'クリア済み' : '始める');
+            u.btn.classList.toggle('btn-primary', !on && !maxed);
+            setDis(u.btn, maxed && !on);
+        }
+    }
+
+    // ---- 実績 ----
+    const achUi = {};
+    function buildAch() {
+        const list = $('ach-list');
+        AM.ACHIEVEMENTS.forEach((a) => {
+            const el = document.createElement('div');
+            el.className = 'ach';
+            el.innerHTML = `<span class="ach-ic">${icon('medal')}</span><span class="ach-text"><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></span>`;
+            list.appendChild(el);
+            achUi[a.id] = el;
+        });
+    }
+    function renderAch() {
+        const n = AM.achCount(s);
+        setText($('ach-sum'), `${n} / ${AM.ACHIEVEMENTS.length} 個。実績 1 つごとに、毎秒の生産が ×${AM.ACH_MULT} になります。今は ×${fmt(D(10).pow(AM.achLog(s)), 2)}`);
+        AM.ACHIEVEMENTS.forEach((a) => achUi[a.id].classList.toggle('got', !!s.ach[a.id]));
+    }
+
     function renderSettings() {
         document.querySelectorAll('#seg-notation button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === s.notation)));
         document.querySelectorAll('#seg-appearance button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === s.appearance)));
@@ -554,6 +649,7 @@
             ['遊んだ時間', fmtTime(s.playTime)],
             ['これまでで最大の数', fmt(D(10).pow(s.bestLog))],
             ...[1, 2, 3, 4].filter((k) => s.seen >= k).map((k) => [`${LAYERS[k].name}に変えた回数`, `${s.layers[k].count} 回`]),
+            ['実績', `${AM.achCount(s)} / ${AM.ACHIEVEMENTS.length} 個`],
         ];
         const html = rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd class="num">${esc(b)}</dd></div>`).join('');
         const st = $('stats');
@@ -627,6 +723,52 @@
         location.reload();
     });
 
+    // ---- 留守の間のまとめ ----
+    function snapshot() {
+        return { n: s.n, rate: AM.production(s).mul(AM.speed(s)), amt: [1, 2, 3, 4].map((k) => s.layers[k].amt), count: [1, 2, 3, 4].map((k) => s.layers[k].count), chal: { ...s.chalDone } };
+    }
+    function showAway(sec, before) {
+        const rows = [];
+        rows.push(['数', `${fmt(before.n)} から ${fmt(s.n)}`]);
+        rows.push(['毎秒', `${fmt(before.rate, 1)} から ${fmt(AM.production(s).mul(AM.speed(s)), 1)}`]);
+        for (let k = 1; k <= 4; k++) {
+            const dc = s.layers[k].count - before.count[k - 1];
+            if (dc > 0) rows.push([`${LAYERS[k].name}に変えた`, `${dc} 回`]);
+            if (s.seen >= k && !s.layers[k].amt.eq(before.amt[k - 1])) rows.push([`持っている${LAYERS[k].cur}`, `${fmt(before.amt[k - 1])} から ${fmt(s.layers[k].amt)}`]);
+        }
+        for (let id = 1; id < AM.CHALLENGES.length; id++) {
+            const d = AM.chalDone(s, id) - (before.chal[id] || 0);
+            if (d > 0) rows.push(['チャレンジ', `「${AM.CHALLENGES[id].name}」をクリア`]);
+        }
+        const got = (s.newAch || []).map((id) => AM.ACHIEVEMENTS.find((a) => a.id === id).name);
+        s.newAch = [];
+        s.newChal = [];
+        if (got.length) rows.push(['実績', got.map((g) => `「${g}」`).join('')]);
+        $('away-time').textContent = `離れていた ${fmtTime(sec)} の分だけ進みました。`;
+        $('away-rows').innerHTML = rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd class="num">${esc(b)}</dd></div>`).join('');
+        openDialog($('dlg-away'));
+    }
+    $('away-close').addEventListener('click', () => closeDialog($('dlg-away')));
+    // 離れていた分を進める。1 分以上ならまとめを出す
+    function catchUpAway(sec, maxSec) {
+        const before = snapshot();
+        const done = AM.catchUp(s, sec, maxSec);
+        if (sec >= 60) showAway(done, before);
+        return done;
+    }
+    // 新しい実績とクリアを知らせる
+    function announce() {
+        const a = s.newAch || [], c = s.newChal || [];
+        if (!a.length && !c.length) return;
+        s.newAch = []; s.newChal = [];
+        const parts = [];
+        c.forEach((id) => parts.push(`チャレンジ「${AM.CHALLENGES[id].name}」をクリアしました。${AM.CHALLENGES[id].reward}が上がります`));
+        a.forEach((id) => parts.push(`実績「${AM.ACHIEVEMENTS.find((x) => x.id === id).name}」を手に入れました`));
+        if (c.length) { resetNumWidths(); burst(2, null); }
+        notify(parts.join('。'), 4000);
+        saveGame();
+    }
+
     $('goal-close').addEventListener('click', () => closeDialog($('dlg-goal')));
     function checkGoal() {
         if (s.reached && !s.goalShown) {
@@ -639,15 +781,18 @@
 
     // ---- 時間を進める ----
     let lastTick = Date.now();
-    let lastSeenSaved = 0, lastAutoSig = '';
+    let lastSeenSaved = 0, lastAutoSig = '', chalWasUnlocked = true;
     const autoSig = () => ['m_auto', 'p_auto', 'h_auto', 'x_auto'].map((id) => AM.lv(s, id)).join('');
     function step() {
         const now = Date.now();
         let dt = (now - lastTick) / 1000;
         lastTick = now;
         if (!(dt > 0)) return;
-        if (dt > 2) AM.catchUp(s, dt, 3600);   // 裏に回っていた分（タブの切り替え・最小化）
+        if (dt > 2) catchUpAway(dt, 3600);   // 裏に回っていた分（タブの切り替え・最小化）
         else AM.tick(s, dt);
+        const unlocked = AM.chalUnlocked(s);
+        if (unlocked && !chalWasUnlocked) { chalWasUnlocked = true; setTimeout(() => notify('チャレンジが開きました。縛りのある中で目標を目指すと、ずっと続くご褒美がもらえます', 5000), 1200); }
+        announce();
         if (s.seen > lastSeenSaved) {
             lastSeenSaved = s.seen;
             if (s.layers[s.seen].count === 0) showLayerIntro(s.seen);
@@ -667,6 +812,8 @@
         buildFactors();
         buildLayers();
         buildBar();
+        buildChal();
+        buildAch();
         const raw = await loadGame();
         applyAppearance();
         SaveStore.persist();
@@ -678,11 +825,11 @@
         // 離れていた分を進める（最大 24 時間）
         if (s.lastSeen > 0) {
             const away = (Date.now() - s.lastSeen) / 1000;
-            if (away > 5) {
-                const done = AM.catchUp(s, away);
-                if (away >= 60) setTimeout(() => notify(`離れていた ${fmtTime(done)} の分だけ進めました`, 4000), 400);
-            }
+            if (away > 5) catchUpAway(away);
         }
+        AM.checkAch(s);   // 前の版で届いていた実績も数える
+        chalWasUnlocked = AM.chalUnlocked(s);
+        announce();
         lastSeenSaved = s.seen;
         lastTick = Date.now();
         $('version').textContent = `v${APP_VERSION}`;
