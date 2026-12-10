@@ -152,6 +152,7 @@
             ach: {},             // 手に入れた実績
             chal: 0,             // 挑んでいるチャレンジ（0 はなし）
             chalDone: {},        // クリアしたチャレンジ
+            hist: { iv: HIST_IV, pts: [], ev: [] },   // 数の記録（グラフ用）
         };
     }
 
@@ -191,6 +192,13 @@
         if (p.chalDone && typeof p.chalDone === 'object') for (let i = 1; i < CHALLENGES.length; i++) { const c = Math.min(CHAL_MAX, Math.max(0, Math.floor(num(p.chalDone[i])))); if (c) s.chalDone[i] = c; }
         const ch = Math.floor(num(p.chal));
         s.chal = ch >= 1 && ch < CHALLENGES.length ? ch : 0;
+        const h = p.hist;
+        if (h && typeof h === 'object') {
+            const pairs = (a) => (Array.isArray(a) ? a.filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1])).map((x) => [x[0], x[1]]) : []);
+            s.hist.pts = pairs(h.pts).slice(-HIST_MAX);
+            s.hist.ev = pairs(h.ev).filter((x) => x[1] >= 1 && x[1] <= 4).slice(-EV_MAX);
+            s.hist.iv = Math.max(HIST_IV, num(h.iv, HIST_IV));
+        }
         return s;
     }
 
@@ -309,6 +317,36 @@
         return true;
     }
 
+    // ---- 数の記録（グラフ用） ----
+    // pts: [遊んだ秒, 数の桁 log10]。多くなったら 1 つおきに間引いて、記録の間隔を倍にする。
+    // ev: [遊んだ秒, 段]。上の段に変えたとき。
+    const HIST_IV = 2, HIST_MAX = 480, EV_MAX = 240;
+    const r1 = (x) => Math.round(x * 10) / 10, r3 = (x) => Math.round(x * 1000) / 1000;
+    function histPush(s, l) {
+        const h = s.hist;
+        h.pts.push([r1(s.playTime), r3(Math.max(0, l))]);
+        if (h.pts.length > HIST_MAX) {
+            const last = h.pts[h.pts.length - 1];
+            h.pts = h.pts.filter((_, i) => i % 2 === 0);
+            if (h.pts[h.pts.length - 1] !== last) h.pts.push(last);
+            h.iv *= 2;
+        }
+    }
+    function histRecord(s) {
+        const p = s.hist.pts, last = p[p.length - 1];
+        if (!last || s.playTime - last[0] >= s.hist.iv) histPush(s, logN(s));
+    }
+    function histEvent(s, k) {
+        const ev = s.hist.ev;
+        ev.push([r1(s.playTime), k]);
+        if (ev.length > EV_MAX) {
+            // いちばん下の段の印を 1 つおきに減らす
+            const lo = Math.min(...ev.map((e) => e[1]));
+            let n = 0;
+            s.hist.ev = ev.filter((e) => e[1] !== lo || n++ % 2 === 0);
+        }
+    }
+
     // ---- 時間を進める ----
     // dt: 実際の秒。返り値なし。自動の転生も行う。
     function tick(s, dt) {
@@ -338,6 +376,7 @@
         }
         const ln = logN(s);
         if (ln > s.bestLog) s.bestLog = ln;
+        histRecord(s);
         updateSeen(s);
         if (!s.reached && ln >= GOAL_LOG) s.reached = true;
         if (s.chal && ln >= chalGoal(s, s.chal)) completeChallenge(s);
@@ -389,6 +428,7 @@
                 s.up[u.id] = 0;
             });
         }
+        histEvent(s, k);
         resetRun(s);
         if (k > s.seen) s.seen = k;
         return true;
@@ -414,7 +454,10 @@
         (s.newChal || (s.newChal = [])).push(id);
     }
     function resetRun(s) {
+        // 戻る前と後を記録して、グラフで落ちる所がはっきり見えるようにする
+        histPush(s, logN(s));
         s.n = D(0);
+        histPush(s, 0);
         s.runTime = 0;
         s.factors.forEach((f, i) => { f.L = i === 0 ? 1 : 0; f.v = D(1); });
     }
@@ -435,6 +478,6 @@
         makeDefault, fromSave, lv, factorCount, addRate, addRateMul, growRate, exponent, speed, logMult,
         logFactorProduct, logProduction, production, gainMult, passiveMult, PASSIVE_POW, logN, pendingGain, nextGainLog,
         factorCost, factorAvailable, buyFactor, buyFactorMax, buyAllFactors,
-        upCost, upMaxed, canBuyUp, buyUp, buyUpMax, tick, runAutos, canPrestige, prestige, catchUp,
+        upCost, upMaxed, canBuyUp, buyUp, buyUpMax, tick, runAutos, canPrestige, prestige, catchUp, HIST_MAX,
     };
 });

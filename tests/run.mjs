@@ -80,7 +80,7 @@ console.log('初めて開く');
 await fresh();
 await open();
 check('エラーが出ない', errors.length === 0, errors.join(' | '));
-check('版の表示', (await ev(`document.getElementById('version').textContent`)) === 'v1.5');
+check('版の表示', (await ev(`document.getElementById('version').textContent`)) === 'v1.6');
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
 const appVer = /APP_VERSION\s*=\s*'([^']+)'/.exec(readFileSync(join(ROOT, 'js/app.js'), 'utf8'))[1];
 const vers = [...html.matchAll(/\?v=([\d.]+)/g)].map((m) => m[1]);
@@ -137,6 +137,49 @@ await ev(`__am.switchTab('ach')`);
 await sleep(100);
 await shot('390x844-ach');
 check('実績の一覧に手に入れたものが出る', (await ev(`document.querySelectorAll('#ach-list .ach.got').length`)) >= 2);
+await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.s.n = AM.D(1000); __am.switchTab('factors')`);
+
+// グラフ
+console.log('グラフ');
+// 記録が増えても上限を超えず、間引いて間隔を広げる
+check('数を記録する', await ev(`(() => { const s = AM.makeDefault(); s.up.m_auto = 1; for (let i = 0; i < 3000; i++) { s.n = AM.D(10).pow(i / 10); AM.tick(s, 1); } return s.hist.pts.length <= AM.HIST_MAX && s.hist.pts.length > 100 && s.hist.iv > 2; })()`));
+check('かけらに変えると印と落ちた点が付く', await ev(`(() => { const s = AM.makeDefault(); s.playTime = 50; s.n = AM.D('1e12'); AM.prestige(s, 1); const p = s.hist.pts; return s.hist.ev.length === 1 && s.hist.ev[0][1] === 1 && p[p.length - 2][1] === 12 && p[p.length - 1][1] === 0; })()`));
+check('記録が保存から戻る', await ev(`(() => { const s = AM.makeDefault(); s.hist.pts = [[1, 2], [3, 4]]; s.hist.ev = [[2, 1], [2, 9]]; const t = AM.fromSave(JSON.parse(JSON.stringify(s))); return t.hist.pts.length === 2 && t.hist.ev.length === 1; })()`));
+check('グラフのタブが出る', !(await ev(`document.querySelector('[data-tab=graph]').hidden`)));
+await ev(`(() => { const s = __am.s; s.seen = 2; s.playTime = 1800; s.hist.pts = []; s.hist.ev = [];
+  for (let t = 0; t <= 1800; t += 10) { const r = t % 300; s.hist.pts.push([t, Math.round(r * 0.08 * (1 + t / 900) * 1000) / 1000]); if (r === 290) s.hist.ev.push([t + 5, t === 890 ? 2 : 1]); }
+  s.n = AM.D('1e40'); s.factors.forEach((f, i) => { f.v = AM.D(10).pow(3 + i * 4); }); s.up.m_unlock = 2; })()`);
+for (let i = 0; i < 4; i++) await ev(`__am.s.playTime += 1.2; __am.step()`);
+await ev(`__am.render(true)`);
+await sleep(600);
+check('上に小さな線が出る', await ev(`!!document.querySelector('#spark svg path')`));
+await click('#spark');
+check('小さな線を押すとグラフのタブが開く', await ev(`!document.getElementById('pane-graph').hidden`));
+await click('#seg-range [data-v=all]');
+await sleep(100);
+check('折れ線を描く', await ev(`document.querySelectorAll('#g-line svg path').length === 1`));
+check('上の段に変えた印を描く', (await ev(`document.querySelectorAll('#g-line .g-mark').length`)) >= 5);
+check('凡例に数と段が出る', (await ev(`document.querySelectorAll('#g-legend .lg').length`)) === 3);
+check('因子の棒が因子の数だけ出る', (await ev(`[...document.querySelectorAll('#g-bars .gb')].filter(e => !e.hidden).length`)) === 6);
+check('棒の長さが桁の数に比例する', await ev(`(() => { const f = [...document.querySelectorAll('#g-bars .gb-fill')]; return f[5].offsetWidth > f[0].offsetWidth * 4; })()`));
+const gp = await ev(`(() => { const r = document.querySelector('#g-line svg').getBoundingClientRect(); return [r.x + r.width * 0.5, r.y + r.height * 0.4]; })()`);
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: gp[0], y: gp[1] });
+await sleep(80);
+check('なぞるとその時の数を出す', await ev(`!document.getElementById('g-tip').hidden && /遊んで/.test(document.getElementById('g-tip').textContent)`));
+check('グラフは横にはみ出さない', !(await ev(`document.documentElement.scrollWidth > innerWidth`)));
+await shot('390x844-graph');
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+await click('#seg-range [data-v="10m"]');
+await sleep(100);
+check('10 分に切り替えられる', await ev(`document.querySelector('#seg-range [data-v="10m"]').getAttribute('aria-pressed') === 'true' && !!document.querySelector('#g-line svg path')`));
+await ev(`__am.s.hist.pts.push([1900, 5000]); __am.s.playTime = 1900; __am.s.n = AM.D('1e5000')`);
+await click('#seg-range [data-v=all]');
+check('桁がとても大きいと縦の目盛りを変える', /10 倍ずつ/.test(await ev(`document.getElementById('g-note').textContent`)));
+await size(1366, 768);
+await ev(`__am.render(true); __am.switchTab('graph')`);
+await sleep(150);
+await shot('1366x768-graph');
+await size(390, 844);
 await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.s.n = AM.D(1000); __am.switchTab('factors')`);
 
 // 3. 保存して開き直す
