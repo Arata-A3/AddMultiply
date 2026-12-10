@@ -20,7 +20,7 @@
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary">
 <script>try { const a = JSON.parse(localStorage.getItem('addmultiply_save') || '{}').appearance; if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a; } catch (e) { }</script>
-<link rel="stylesheet" href="css/style.css?v=1.0">
+<link rel="stylesheet" href="css/style.css?v=1.1">
 </head>
 <body>
 <div id="app">
@@ -38,19 +38,19 @@
 
   <nav class="tabs" id="tabs" role="tablist">
     <button type="button" class="tab" data-tab="factors" role="tab"><span data-icon="plus"></span><span>因子</span></button>
-    <button type="button" class="tab" data-tab="l1" role="tab"><span data-icon="times"></span><span>掛け算</span></button>
-    <button type="button" class="tab" data-tab="l2" role="tab"><span data-icon="power"></span><span>累乗</span></button>
-    <button type="button" class="tab" data-tab="l3" role="tab"><span data-icon="arrow"></span><span>超越</span></button>
-    <button type="button" class="tab" data-tab="l4" role="tab"><span data-icon="inf"></span><span>無量</span></button>
+    <button type="button" class="tab" data-tab="l1" role="tab"><span data-icon="shard"></span><span>かけら</span></button>
+    <button type="button" class="tab" data-tab="l2" role="tab"><span data-icon="crystal"></span><span>結晶</span></button>
+    <button type="button" class="tab" data-tab="l3" role="tab"><span data-icon="star"></span><span>星</span></button>
+    <button type="button" class="tab" data-tab="l4" role="tab"><span data-icon="galaxy"></span><span>銀河</span></button>
     <button type="button" class="tab" data-tab="settings" role="tab"><span data-icon="gear"></span><span>設定</span></button>
   </nav>
 
   <main id="panes">
     <section class="pane" id="pane-factors">
       <div class="pane-head">
-        <p class="hint" id="factor-hint">因子はそれぞれ毎秒育ち、すべての因子を掛け合わせた数が毎秒の生産になります。</p>
+        <p class="hint" id="factor-hint">因子は毎秒、足し算で増えていきます。育てるほど足す量が増えます。すべての因子を掛け合わせた数だけ、上の数が毎秒増えます。</p>
         <div class="head-actions">
-          <label class="switch" id="auto-buy-wrap" hidden><input type="checkbox" id="auto-buy"><span>自動で買う</span></label>
+          <label class="switch" id="auto-buy-wrap" hidden><input type="checkbox" id="auto-buy"><span>自動で育てる</span></label>
           <button type="button" class="btn" id="buy-all"><span data-icon="plus"></span>買えるだけ買う</button>
         </div>
       </div>
@@ -98,7 +98,7 @@
     </section>
   </main>
 
-  <footer class="foot"><button type="button" class="version" id="version">v1.0</button></footer>
+  <footer class="foot"><button type="button" class="version" id="version">v1.1</button></footer>
 </div>
 
 <dialog class="dlg" id="dlg-confirm">
@@ -122,7 +122,7 @@
 </dialog>
 
 <dialog class="dlg" id="dlg-goal">
-  <div class="goal-mark" data-icon="inf"></div>
+  <div class="goal-mark" data-icon="galaxy"></div>
   <h2>数が 1e1000000 に届きました</h2>
   <p id="goal-body"></p>
   <div class="btn-row end"><button type="button" class="btn btn-primary" id="goal-close">続ける</button></div>
@@ -130,10 +130,10 @@
 
 <div class="toast" id="toast" popover="manual"></div>
 
-<script src="lib/break_infinity.min.js?v=1.0"></script>
-<script src="js/game.js?v=1.0"></script>
-<script src="js/save-store.js?v=1.0"></script>
-<script src="js/version-history.js?v=1.0"></script>
-<script src="js/app.js?v=1.0"></script>
+<script src="lib/break_infinity.min.js?v=1.1"></script>
+<script src="js/game.js?v=1.1"></script>
+<script src="js/save-store.js?v=1.1"></script>
+<script src="js/version-history.js?v=1.1"></script>
+<script src="js/app.js?v=1.1"></script>
 </body>
 </html>

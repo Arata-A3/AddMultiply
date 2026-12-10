@@ -23,41 +23,41 @@
     // gain = floor((log10(数) / req)^pow × 倍率)。数の桁に対して多項式なので、強化が暴走しない。
     const LAYERS = [
         null,
-        { key: 'mul', name: '掛け算', cur: '乗数', short: '×', req: 10, pow: 3 },
-        { key: 'pow', name: '累乗', cur: '冪数', short: '^', req: 40, pow: 3 },
-        { key: 'hyp', name: '超越', cur: '超数', short: '↑', req: 150, pow: 3 },
-        { key: 'inf', name: '無量', cur: '無量数', short: '∞', req: 1000, pow: 3 },
+        { key: 'mul', name: 'かけら', cur: 'かけら', short: '×', req: 10, pow: 3 },
+        { key: 'pow', name: '結晶', cur: '結晶', short: '^', req: 40, pow: 3 },
+        { key: 'hyp', name: '星', cur: '星', short: '↑', req: 150, pow: 3 },
+        { key: 'inf', name: '銀河', cur: '銀河', short: '∞', req: 1000, pow: 3 },
     ];
     const GOAL_LOG = 1e6;   // 数が 1e1000000 に届いたら到達
 
     // ---- 強化 ----
     // layer: その段の通貨で買う。max: 上限（Infinity は無し）。cost(L): 次のレベルの値段。
     const UPGRADES = [
-        // 掛け算（乗数）
-        { id: 'm_rate', layer: 1, name: '倍速', max: Infinity, cost: (L) => D(2).pow(L), desc: (L) => `すべての因子の足し算の成長 ×2。今は ×${fmtPlain(2 ** L)}` },
-        { id: 'm_grow', layer: 1, name: '掛け算の成長', max: Infinity, cost: (L) => D(2).mul(D(3).pow(L)), desc: (L) => `因子が毎秒、自分の値の何割かずつ増える。1 つ目は +5%、そのあと ×1.2 ずつ。今は +${fmtPct(growBase(L))}` },
-        { id: 'm_unlock', layer: 1, name: '因子を増やす', max: 2, cost: (L) => D([5, 80][L] || 1e9), desc: (L) => (L < 2 ? `因子 ${FACTOR_NAMES[4 + L]} を使えるようにする` : '因子 E・F を使える') },
-        { id: 'm_auto', layer: 1, name: '自動で買う', max: 1, cost: () => D(15), desc: () => '因子のレベルを自動で買う' },
-        { id: 'm_power', layer: 1, name: '乗数の力', max: 1, cost: () => D(300), desc: () => 'この段で手に入れた乗数の合計 +1 を、生産に掛ける' },
-        // 累乗（冪数）
-        { id: 'p_exp', layer: 2, name: '指数', max: Infinity, cost: (L) => D(3).pow(L), desc: (L) => `因子の積を累乗する指数 ×1.1。今は ×${fmtPlain(1.1 ** L, 2)}` },
-        { id: 'p_gain', layer: 2, name: '乗数を増やす', max: Infinity, cost: (L) => D(2).mul(D(4).pow(L)), desc: (L) => `手に入る乗数 ×2。今は ×${fmtPlain(2 ** L)}` },
-        { id: 'p_unlock', layer: 2, name: '因子をさらに増やす', max: 2, cost: (L) => D([3, 40][L] || 1e9), desc: (L) => (L < 2 ? `因子 ${FACTOR_NAMES[6 + L]} を使えるようにする` : '因子 G・H を使える') },
-        { id: 'p_auto', layer: 2, name: '自動で掛け算', max: 1, cost: () => D(5), desc: () => '手に入る乗数が今の量を超えたら、自動で掛け算の転生をする' },
-        { id: 'p_keep', layer: 2, name: '掛け算の強化を残す', max: 1, cost: () => D(10), desc: () => '累乗の転生をしても「因子を増やす」「自動で買う」「乗数の力」が残る' },
-        { id: 'p_grow', layer: 2, name: '成長の加速', max: 12, cost: (L) => D(2).mul(D(3).pow(L)), desc: (L) => `掛け算の成長 ×1.5。今は ×${fmtPlain(1.5 ** L, 2)}` },
-        // 超越（超数）
-        { id: 'h_exp', layer: 3, name: '大きな指数', max: Infinity, cost: (L) => D(3).pow(L), desc: (L) => `指数 ×1.1。今は ×${fmtPlain(1.1 ** L, 2)}` },
-        { id: 'h_gain', layer: 3, name: '冪数を増やす', max: Infinity, cost: (L) => D(2).mul(D(4).pow(L)), desc: (L) => `手に入る冪数 ×2。今は ×${fmtPlain(2 ** L)}` },
-        { id: 'h_auto', layer: 3, name: '自動で累乗', max: 1, cost: () => D(4), desc: () => '手に入る冪数が今の量を超えたら、自動で累乗の転生をする' },
-        { id: 'h_keep', layer: 3, name: '累乗の強化を残す', max: 1, cost: () => D(8), desc: () => '超越の転生をしても、累乗と掛け算の 1 回きりの強化が残る' },
-        { id: 'h_speed', layer: 3, name: '時の加速', max: 8, cost: (L) => D(2).mul(D(3).pow(L)), desc: (L) => `時間の進み +50%。今は ×${fmtPlain(1 + 0.5 * L, 1)}` },
-        // 無量（無量数）
-        { id: 'x_exp', layer: 4, name: '果てしない指数', max: Infinity, cost: (L) => D(3).pow(L), desc: (L) => `指数 ×1.1。今は ×${fmtPlain(1.1 ** L, 2)}` },
-        { id: 'x_gain', layer: 4, name: '超数を増やす', max: Infinity, cost: (L) => D(2).mul(D(4).pow(L)), desc: (L) => `手に入る超数 ×2。今は ×${fmtPlain(2 ** L)}` },
-        { id: 'x_auto', layer: 4, name: '自動で超越', max: 1, cost: () => D(3), desc: () => '手に入る超数が今の量を超えたら、自動で超越の転生をする' },
-        { id: 'x_keep', layer: 4, name: '超越の強化を残す', max: 1, cost: () => D(6), desc: () => '無量の転生をしても、超越から下の 1 回きりの強化が残る' },
-        { id: 'x_all', layer: 4, name: '無量の恵み', max: Infinity, cost: (L) => D(5).mul(D(4).pow(L)), desc: (L) => `乗数・冪数・超数がすべて ×2。今は ×${fmtPlain(2 ** L)}` },
+        // 段1 かけら
+        { id: 'm_rate', layer: 1, name: '足す量を増やす', max: Infinity, cost: (L) => D(2).pow(L), desc: (L) => `因子に毎秒足す量が ×2 になる。今は ×${fmtPlain(2 ** L)}` },
+        { id: 'm_grow', layer: 1, name: '掛けて増やす', max: Infinity, cost: (L) => D(2).mul(D(3).pow(L)), desc: (L) => `因子が毎秒、自分の値の何 % かずつ増えるようになる。上げるほど割合が大きくなる。今は毎秒 +${fmtPct(growBase(L))}` },
+        { id: 'm_unlock', layer: 1, name: '因子を増やす', max: 2, cost: (L) => D([5, 80][L] || 1e9), desc: (L) => (L < 2 ? `因子 ${FACTOR_NAMES[4 + L]} を使えるようにする。掛ける因子が 1 つ増える` : '因子 E・F を使える') },
+        { id: 'm_auto', layer: 1, name: '自動で育てる', max: 1, cost: () => D(15), desc: () => '因子を自動で育てる' },
+        { id: 'm_power', layer: 1, name: 'かけらの力', max: 1, cost: () => D(300), desc: () => 'これまでに手に入れたかけらの数 +1 を、毎秒の生産に掛ける' },
+        // 段2 結晶
+        { id: 'p_exp', layer: 2, name: 'べき乗を強くする', max: Infinity, cost: (L) => D(3).pow(L), desc: (L) => `因子を掛けた数を何乗するかが ×1.1 になる。今は ×${fmtPlain(1.1 ** L, 2)}` },
+        { id: 'p_gain', layer: 2, name: 'かけらを多く', max: Infinity, cost: (L) => D(2).mul(D(4).pow(L)), desc: (L) => `手に入るかけらが ×2 になる。今は ×${fmtPlain(2 ** L)}` },
+        { id: 'p_unlock', layer: 2, name: '因子をさらに増やす', max: 2, cost: (L) => D([3, 40][L] || 1e9), desc: (L) => (L < 2 ? `因子 ${FACTOR_NAMES[6 + L]} を使えるようにする。掛ける因子が 1 つ増える` : '因子 G・H を使える') },
+        { id: 'p_auto', layer: 2, name: '自動でかけらに', max: 1, cost: () => D(5), desc: () => '手に入るかけらが今持っている数を超えたら、自動でかけらに変える' },
+        { id: 'p_keep', layer: 2, name: 'かけらの強化を残す', max: 1, cost: () => D(10), desc: () => '結晶に変えても「因子を増やす」「自動で育てる」「かけらの力」が残る' },
+        { id: 'p_grow', layer: 2, name: '掛けて増やすを強く', max: 12, cost: (L) => D(2).mul(D(3).pow(L)), desc: (L) => `「掛けて増やす」の割合が ×1.5 になる。今は ×${fmtPlain(1.5 ** L, 2)}` },
+        // 段3 星
+        { id: 'h_exp', layer: 3, name: 'べき乗をもっと強く', max: Infinity, cost: (L) => D(3).pow(L), desc: (L) => `因子を掛けた数を何乗するかが ×1.1 になる。今は ×${fmtPlain(1.1 ** L, 2)}` },
+        { id: 'h_gain', layer: 3, name: '結晶を多く', max: Infinity, cost: (L) => D(2).mul(D(4).pow(L)), desc: (L) => `手に入る結晶が ×2 になる。今は ×${fmtPlain(2 ** L)}` },
+        { id: 'h_auto', layer: 3, name: '自動で結晶に', max: 1, cost: () => D(4), desc: () => '手に入る結晶が今持っている数を超えたら、自動で結晶に変える' },
+        { id: 'h_keep', layer: 3, name: '結晶の強化を残す', max: 1, cost: () => D(8), desc: () => '星に変えても、結晶とかけらの 1 回きりの強化が残る' },
+        { id: 'h_speed', layer: 3, name: '時間を速める', max: 8, cost: (L) => D(2).mul(D(3).pow(L)), desc: (L) => `すべてが進む速さ +50%。今は ×${fmtPlain(1 + 0.5 * L, 1)}` },
+        // 段4 銀河
+        { id: 'x_exp', layer: 4, name: 'べき乗をさらに強く', max: Infinity, cost: (L) => D(3).pow(L), desc: (L) => `因子を掛けた数を何乗するかが ×1.1 になる。今は ×${fmtPlain(1.1 ** L, 2)}` },
+        { id: 'x_gain', layer: 4, name: '星を多く', max: Infinity, cost: (L) => D(2).mul(D(4).pow(L)), desc: (L) => `手に入る星が ×2 になる。今は ×${fmtPlain(2 ** L)}` },
+        { id: 'x_auto', layer: 4, name: '自動で星に', max: 1, cost: () => D(3), desc: () => '手に入る星が今持っている数を超えたら、自動で星に変える' },
+        { id: 'x_keep', layer: 4, name: '星の強化を残す', max: 1, cost: () => D(6), desc: () => '銀河に変えても、星から下の 1 回きりの強化が残る' },
+        { id: 'x_all', layer: 4, name: '銀河の恵み', max: Infinity, cost: (L) => D(5).mul(D(4).pow(L)), desc: (L) => `手に入るかけら・結晶・星がすべて ×2 になる。今は ×${fmtPlain(2 ** L)}` },
     ];
     const UP = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
     // 1 回きりの強化（残す強化の対象）
