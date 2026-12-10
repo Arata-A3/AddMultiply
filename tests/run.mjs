@@ -80,7 +80,7 @@ console.log('初めて開く');
 await fresh();
 await open();
 check('エラーが出ない', errors.length === 0, errors.join(' | '));
-check('版の表示', (await ev(`document.getElementById('version').textContent`)) === 'v1.0');
+check('版の表示', (await ev(`document.getElementById('version').textContent`)) === 'v1.1');
 const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
 const appVer = /APP_VERSION\s*=\s*'([^']+)'/.exec(readFileSync(join(ROOT, 'js/app.js'), 'utf8'))[1];
 const vers = [...html.matchAll(/\?v=([\d.]+)/g)].map((m) => m[1]);
@@ -121,7 +121,7 @@ await pre(`if (!sessionStorage.getItem('old')) { sessionStorage.setItem('old', '
 await open(URL0, 1800);
 await pre(null);
 check('版が上がったら更新前の記録を残す', !!(await ev(`localStorage.getItem('addmultiply_save_preupdate')`)));
-check('更新のお知らせを出す', /v1\.0 に更新しました/.test(await ev(`document.getElementById('toast').textContent`)));
+check('更新のお知らせを出す', /v[\d.]+ に更新しました/.test(await ev(`document.getElementById('toast').textContent`)));
 // 離れていた分
 const before = await ev(`__am.s.n.toNumber()`);
 await blank();

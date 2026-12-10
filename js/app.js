@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '1.0';
+    const APP_VERSION = '1.1';
     const { D, LAYERS, UPGRADES, FACTOR_NAMES, FACTOR_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -22,6 +22,10 @@
         lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
         check: '<path d="M5 12l5 5 9-10"/>',
         max: '<path d="M6 17l6-6 6 6M6 11l6-6 6 6"/>',
+        shard: '<path d="M9 3l8 5-2 13-9-6z"/><path d="M9 3l1 8 7-3M10 11l-4 4M10 11l5 10" opacity=".55"/>',
+        crystal: '<path d="M7 3h10l4 6-9 12L3 9z"/><path d="M3 9h18M10 3l-2 6 4 12 4-12-2-6" opacity=".55"/>',
+        star: '<path d="M12 3l2.7 5.6 6.1.8-4.4 4.3 1 6.1L12 16.9l-5.4 2.9 1-6.1-4.4-4.3 6.1-.8z"/>',
+        galaxy: '<circle cx="12" cy="12" r="1.6"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5M12 18.5A6.5 6.5 0 0 1 5.5 12M18.5 12a9 9 0 0 1-9 9M5.5 12a9 9 0 0 1 9-9M9 12a3 3 0 0 1 3-3M15 12a3 3 0 0 1-3 3"/>',
         logo: '<path d="M4 8h6M7 5v6"/><path d="M14.5 14.5l5 5M19.5 14.5l-5 5"/><path d="M4 19L19 4" opacity=".45"/>',
     };
     function icon(name) {
@@ -30,7 +34,7 @@
     function applyIcons(rootEl = document) {
         rootEl.querySelectorAll('[data-icon]').forEach((el) => { if (!el.firstChild) el.innerHTML = icon(el.dataset.icon); });
     }
-    const LAYER_ICON = [null, 'times', 'power', 'arrow', 'inf'];
+    const LAYER_ICON = [null, 'shard', 'crystal', 'star', 'galaxy'];
 
     // ---- 数の表し方 ----
     const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
@@ -164,7 +168,7 @@
             factorRows.push({
                 row, sep: list.querySelector(`.times-sep[data-i="${i}"]`),
                 val: row.querySelector('.f-val'), add: row.querySelector('.f-add'), mul: row.querySelector('.f-mul'),
-                lv: row.querySelector('.f-lv .num'), cost: row.querySelector('.b-cost'),
+                lv: row.querySelector('.f-lv .num'), cost: row.querySelector('.b-cost'), top: row.querySelector('.b-top'),
                 b1: row.querySelector('.buy1'), bm: row.querySelector('.buymax'), lock: row.querySelector('.f-lock span'),
             });
         }
@@ -176,17 +180,17 @@
 
     const RESET_TEXT = [
         null,
-        '数と因子が最初に戻ります。',
-        '数・因子・乗数・掛け算の強化が最初に戻ります。',
-        '数・因子・乗数・冪数と、掛け算・累乗の強化が最初に戻ります。',
-        '数・因子・乗数・冪数・超数と、掛け算から超越までの強化が最初に戻ります。',
+        '変えると、数と因子が最初に戻ります。',
+        '変えると、数・因子・かけらと、かけらで買った強化が最初に戻ります。',
+        '変えると、数・因子・かけら・結晶と、それで買った強化が最初に戻ります。',
+        '変えると、数・因子・かけら・結晶・星と、それで買った強化が最初に戻ります。',
     ];
     const LAYER_INTRO = [
         null,
-        '因子を育て直す代わりに乗数を手に入れます。乗数で因子の育ち方そのものを強くできます。',
-        '掛け算を積み重ねた先の段です。冪数で、因子の積を累乗する指数を上げられます。',
-        '累乗も超えた段です。超数で指数をさらに押し上げ、時間そのものを速めます。',
-        '最後の段です。無量数で、すべての段の獲得を増やします。数を 1e1000000 まで届かせましょう。',
+        '大きくした数を、かけらに変えられます。かけらで因子の育ち方を強くすると、次は前より速く数が大きくなります。',
+        'かけらを集めた先で、結晶に変えられます。結晶で、因子を掛けた数を何乗するかを大きくできます。',
+        '結晶を集めた先で、星に変えられます。星で、何乗するかをさらに大きくし、すべてが進む速さを上げられます。',
+        '最後の段です。銀河で、かけら・結晶・星の手に入る数を増やします。数を 1e1000000 まで届かせましょう。',
     ];
     const AUTO_KEY = [null, 'l1', 'l2', 'l3'];
     const AUTO_UP = [null, 'p_auto', 'h_auto', 'x_auto'];
@@ -199,13 +203,13 @@
               <div class="card layer-head" style="--lc: var(--l${k})">
                 <div class="lh-top">
                   <div class="lh-cur"><span class="lh-ic">${icon(LAYER_ICON[k])}</span><div><div class="label">${esc(L.cur)}</div><div class="value num lh-amt"></div></div></div>
-                  <button type="button" class="btn btn-prestige" data-k="${k}"><span class="p-name">${esc(L.name)}の転生</span><span class="p-gain num"></span></button>
+                  <button type="button" class="btn btn-prestige" data-k="${k}"><span class="p-name">${esc(L.name)}に変える</span><span class="p-gain num"></span></button>
                 </div>
                 <p class="hint">${esc(LAYER_INTRO[k])}</p>
                 <p class="hint lh-reset">${esc(RESET_TEXT[k])}</p>
                 <dl class="lh-stats">
-                  <div><dt>転生した回数</dt><dd class="num lh-count"></dd></div>
-                  <div><dt>この段の合計</dt><dd class="num lh-total"></dd></div>
+                  <div><dt>変えた回数</dt><dd class="num lh-count"></dd></div>
+                  <div><dt>これまでの合計</dt><dd class="num lh-total"></dd></div>
                   <div class="lh-passive-wrap"><dt class="lh-passive-name"></dt><dd class="num lh-passive"></dd></div>
                 </dl>
                 <div class="lh-autos"></div>
@@ -235,8 +239,8 @@
             // 自動の切り替え
             const autos = pane.querySelector('.lh-autos');
             const autoEls = [];
-            if (k === 1) autoEls.push(makeSwitch(autos, 'buy', '因子を自動で買う', 'm_auto'));
-            if (k >= 2) autoEls.push(makeSwitch(autos, AUTO_KEY[k - 1], `${LAYERS[k - 1].name}の転生を自動でする`, AUTO_UP[k - 1]));
+            if (k === 1) autoEls.push(makeSwitch(autos, 'buy', '因子を自動で育てる', 'm_auto'));
+            if (k >= 2) autoEls.push(makeSwitch(autos, AUTO_KEY[k - 1], `自動で${LAYERS[k - 1].name}に変える`, AUTO_UP[k - 1]));
             layerUi[k] = {
                 pane, cards, autoEls,
                 amt: pane.querySelector('.lh-amt'), gain: pane.querySelector('.p-gain'), btn: pane.querySelector('.btn-prestige'),
@@ -274,7 +278,7 @@
             b.type = 'button';
             b.className = 'pb';
             b.style.setProperty('--lc', `var(--l${k})`);
-            b.innerHTML = `<span class="pb-ic">${icon(LAYER_ICON[k])}</span><span class="pb-text"><span class="pb-name">${esc(LAYERS[k].name)}</span><span class="pb-gain num"></span><span class="pb-next num"></span></span>`;
+            b.innerHTML = `<span class="pb-ic">${icon(LAYER_ICON[k])}</span><span class="pb-text"><span class="pb-name">${esc(LAYERS[k].name)}に変える</span><span class="pb-gain num"></span><span class="pb-next num"></span></span>`;
             b.addEventListener('click', () => doPrestige(k));
             bar.appendChild(b);
             barItems[k] = { b, gain: b.querySelector('.pb-gain'), next: b.querySelector('.pb-next') };
@@ -285,12 +289,12 @@
         if (!AM.canPrestige(s, k)) return;
         const L = LAYERS[k];
         if (s.layers[k].count === 0) {
-            const ok = await ask(`${L.name}の転生`, `${RESET_TEXT[k]}代わりに ${fmt(AM.pendingGain(s, k))} ${L.cur}を手に入れます。`, '転生する');
+            const ok = await ask(`${L.name}に変える`, `${RESET_TEXT[k]}代わりに${L.cur}を ${fmt(AM.pendingGain(s, k))} 個手に入れます。`, '変える');
             if (!ok) return;
         }
         const first = s.layers[k].count === 0;
         if (AM.prestige(s, k)) {
-            if (first) { switchTab(`l${k}`); notify(`${L.cur}を手に入れました。${L.name}のタブで使えます`, 4000); }
+            if (first) { switchTab(`l${k}`); notify(`${L.cur}を手に入れました。${L.name}のタブで強化を買えます`, 4000); }
             syncSwitches();
             render(true);
             saveGame();
@@ -345,8 +349,8 @@
             const can = g.gte(1);
             it.b.classList.toggle('ready', can);
             setDis(it.b, !can);
-            setText(it.gain, can ? `+${fmt(g)} ${LAYERS[k].cur}` : `数 ${fmtLog(LAYERS[k].req)} から`);
-            setText(it.next, can ? `次は 数 ${fmtLog(AM.nextGainLog(s, k))}` : '');
+            setText(it.gain, can ? `+${fmt(g)} 個` : `数が ${fmtLog(LAYERS[k].req)} になると`);
+            setText(it.next, can ? `数 ${fmtLog(AM.nextGainLog(s, k))} で 1 個増える` : '');
         }
         $('prestige-bar').hidden = !anyBar;
 
@@ -359,10 +363,18 @@
     function renderFormula() {
         const c = AM.factorCount(s);
         const ex = AM.exponent(s), lm = AM.logMult(s), sp = AM.speed(s);
-        let html = `<span class="fx-group">(${FACTOR_NAMES.slice(0, c).map((n, i) => `<b style="color: var(--f${i})">${n}</b>`).join('<i>×</i>')})</span>`;
-        if (ex > 1.0001) html += `<sup class="num">${ex < 1000 ? ex.toFixed(2) : fmt(ex)}</sup>`;
-        if (lm > 0.0001) html += `<i>×</i><span class="num">${fmt(D(10).pow(lm), 1)}</span>`;
-        if (sp > 1) html += `<i>×</i><span class="num">${sp.toFixed(1)}</span><small>時の加速</small>`;
+        const vals = [];
+        for (let i = 0; i < c; i++) vals.push(`<span class="fx-f" style="color: var(--f${i})"><small>${FACTOR_NAMES[i]}</small><b class="num">${fmt(s.factors[i].v, 2)}</b></span>`);
+        const pw = ex > 1.0001;
+        // 括弧と「何乗」は最後の因子とくっつけて、行の頭に来ないようにする
+        if (pw) {
+            vals[0] = `<span class="fx-nb">(${vals[0]}</span>`;
+            vals[c - 1] = `<span class="fx-nb">${vals[c - 1]})<sup class="num">${ex < 1000 ? ex.toFixed(2) : fmt(ex)}</sup><small>乗</small></span>`;
+        }
+        let html = vals.join('<i>×</i>');
+        if (lm > 0.0001) html += `<i>×</i><span class="num">${fmt(D(10).pow(lm), 1)}</span><small>かけらの力</small>`;
+        if (sp > 1) html += `<i>×</i><span class="num">${sp.toFixed(1)}</span><small>速さ</small>`;
+        html += `<span class="fx-total"><i>=</i> 毎秒 <b class="num">${fmt(AM.production(s).mul(sp), 1)}</b></span>`;
         const f = $('formula');
         if (f.dataset.h !== html) { f.dataset.h = html; f.innerHTML = html; }
     }
@@ -377,13 +389,14 @@
             r.row.classList.toggle('locked', !avail);
             if (r.sep) r.sep.classList.toggle('locked', !avail);
             if (!avail) {
-                setText(r.lock, i < 6 ? '掛け算の「因子を増やす」で使えます' : '累乗の「因子をさらに増やす」で使えます');
+                setText(r.lock, i < 6 ? 'かけらの強化「因子を増やす」で使えます' : '結晶の強化「因子をさらに増やす」で使えます');
                 continue;
             }
             setText(r.val, fmt(f.v, 2));
             const a = AM.addRate(s, i).mul(AM.speed(s));
-            setText(r.add, f.L > 0 ? `+${fmt(a, 1)}/秒` : '育っていない');
-            setText(r.mul, k > 0 && f.L > 0 ? `×${(1 + k).toFixed(k < 0.1 ? 3 : 2)}/秒` : '');
+            setText(r.add, f.L > 0 ? `毎秒 +${fmt(a, 1)}` : '育てると毎秒増えていく');
+            setText(r.mul, k > 0 && f.L > 0 ? `毎秒 ×${(1 + k).toFixed(k < 0.1 ? 3 : 2)}` : '');
+            setText(r.top, `育てると +${fmt(AM.addRateMul(s).mul(AM.speed(s)), 1)}/秒`);
             setText(r.lv, String(f.L));
             const cost = AM.factorCost(s, i);
             setText(r.cost, fmt(cost));
@@ -401,13 +414,13 @@
         const ui = layerUi[k], L = LAYERS[k], st = s.layers[k];
         setText(ui.amt, fmt(st.amt));
         const g = AM.pendingGain(s, k);
-        setText(ui.gain, g.gte(1) ? `+${fmt(g)} ${L.cur}` : `数が ${fmtLog(L.req)} に届くと`);
+        setText(ui.gain, g.gte(1) ? `+${fmt(g)} 個` : `数が ${fmtLog(L.req)} になると`);
         setDis(ui.btn, g.lt(1));
         setText(ui.count, String(st.count));
         setText(ui.total, fmt(st.total));
         if (k < 4 && s.seen >= k + 1) {
             ui.passiveWrap.hidden = false;
-            setText(ui.passiveName, `${LAYERS[k + 1].cur}の合計による獲得`);
+            setText(ui.passiveName, `${LAYERS[k + 1].cur}による上乗せ`);
             setText(ui.passive, `×${fmt(AM.passiveMult(s, k), 2)}`);
         } else ui.passiveWrap.hidden = true;
         ui.cards.forEach((c) => {
@@ -430,7 +443,7 @@
         const rows = [
             ['遊んだ時間', fmtTime(s.playTime)],
             ['これまでで最大の数', fmt(D(10).pow(s.bestLog))],
-            ...[1, 2, 3, 4].filter((k) => s.seen >= k).map((k) => [`${LAYERS[k].name}の転生`, `${s.layers[k].count} 回`]),
+            ...[1, 2, 3, 4].filter((k) => s.seen >= k).map((k) => [`${LAYERS[k].name}に変えた回数`, `${s.layers[k].count} 回`]),
         ];
         const html = rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd class="num">${esc(b)}</dd></div>`).join('');
         const st = $('stats');
@@ -526,7 +539,7 @@
         else AM.tick(s, dt);
         if (s.seen > lastSeenSaved) {
             lastSeenSaved = s.seen;
-            if (s.layers[s.seen].count === 0) notify(`${LAYERS[s.seen].name}の転生ができるようになりました`, 4000);
+            if (s.layers[s.seen].count === 0) notify(`数を${LAYERS[s.seen].name}に変えられるようになりました。上のボタンから`, 4000);
         }
         if (autoSig() !== lastAutoSig) syncSwitches();
         checkGoal();
