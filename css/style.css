@@ -87,6 +87,18 @@ textarea, input { user-select: text; -webkit-user-select: text; }
 .pb.ready .pb-gain { color: var(--text); font-weight: 700; }
 .pb:disabled { cursor: default; opacity: .75; }
 
+/* ---- 案内 ---- */
+.guide {
+    position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 10px 8px; border-radius: 10px; overflow: hidden;
+    background: var(--panel); box-shadow: var(--shadow); font-size: 13px; font-weight: 600; min-height: 46px; flex-shrink: 0;
+}
+.guide.link { cursor: pointer; }
+.guide.link .guide-text { text-decoration: underline; text-underline-offset: 3px; }
+.guide-ic { color: var(--accent); display: grid; place-items: center; }
+.guide-text { flex: 1; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.guide-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--panel2); }
+.guide-bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+
 /* ---- タブ ---- */
 .tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
 .tabs::-webkit-scrollbar { display: none; }
@@ -226,6 +238,33 @@ button, .btn, .up, .pb, .tab, .switch { touch-action: manipulation; }
 .toast:not([popover]), .toast:popover-open { display: block; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+/* ---- 段が開いたときの説明 ---- */
+.flow { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin: 6px 0 14px; }
+.flow-box { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border-radius: 12px; background: var(--panel2); text-align: center; }
+.flow-box small { color: var(--muted); font-size: 12px; }
+.flow-get { background: var(--lc); color: #fff; }
+.flow-ic .ic { width: 30px; height: 30px; }
+.flow-arrow { color: var(--muted); }
+.flow-arrow .ic { width: 26px; height: 26px; }
+
+/* ---- 演出 ---- */
+.main-num .value { transform-origin: right center; }
+.pop { animation: pop .45s ease-out; }
+@keyframes pop { 0% { transform: scale(1); } 30% { transform: scale(1.08); color: var(--accent); } 100% { transform: scale(1); } }
+.factor.bump { animation: bump .4s ease-out; }
+.up.bump { animation: bump-up .4s ease-out; }
+@keyframes bump { 0% { box-shadow: 0 0 0 0 var(--fc), var(--shadow); } 40% { box-shadow: 0 0 0 3px var(--fc), var(--shadow); } 100% { box-shadow: 0 0 0 0 transparent, var(--shadow); } }
+@keyframes bump-up { 0% { border-color: var(--accent); background: var(--panel2); } 100% { border-color: var(--line); background: var(--panel); } }
+.factor.bump .f-lv .num { animation: pop .4s ease-out; display: inline-block; }
+.pb.ready .pb-ic { animation: glow 1.6s ease-in-out infinite; }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--lc) 35%, transparent); } }
+.burst {
+    position: fixed; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; pointer-events: none; z-index: 40;
+    background: radial-gradient(circle, color-mix(in srgb, var(--lc) 70%, transparent) 0%, transparent 70%);
+    animation: burst .85s ease-out forwards;
+}
+@keyframes burst { 0% { transform: scale(.5); opacity: 1; } 100% { transform: scale(60); opacity: 0; } }
+
 /* ---- 狭い画面 ---- */
 @media (max-width: 768px) {
     body { font-size: 14px; }
@@ -255,6 +294,8 @@ button, .btn, .up, .pb, .tab, .switch { touch-action: manipulation; }
     .tab { padding: 7px 10px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
+    .guide { min-height: 0; padding: 4px 10px 6px; }
+    .guide-text { -webkit-line-clamp: 1; }
     .top { grid-template-columns: auto 1fr auto; grid-template-areas: "brand formula num"; }
     .brand h1 { display: none; }
     .prestige-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -263,4 +304,7 @@ button, .btn, .up, .pb, .tab, .switch { touch-action: manipulation; }
     .main-num .value { font-size: 20px; }
     .main-num .label { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .toast, .switch input, .switch input::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .toast, .switch input, .switch input::after, .guide-bar span { transition: none; }
+    .pop, .factor.bump, .up.bump, .pb.ready .pb-ic, .factor.bump .f-lv .num { animation: none; }
+}

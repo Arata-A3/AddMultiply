@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '1.2';
+    const APP_VERSION = '1.3';
     const { D, LAYERS, UPGRADES, FACTOR_NAMES, FACTOR_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,6 +26,7 @@
         crystal: '<path d="M7 3h10l4 6-9 12L3 9z"/><path d="M3 9h18M10 3l-2 6 4 12 4-12-2-6" opacity=".55"/>',
         star: '<path d="M12 3l2.7 5.6 6.1.8-4.4 4.3 1 6.1L12 16.9l-5.4 2.9 1-6.1-4.4-4.3 6.1-.8z"/>',
         galaxy: '<circle cx="12" cy="12" r="1.6"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5M12 18.5A6.5 6.5 0 0 1 5.5 12M18.5 12a9 9 0 0 1-9 9M5.5 12a9 9 0 0 1 9-9M9 12a3 3 0 0 1 3-3M15 12a3 3 0 0 1-3 3"/>',
+        right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
         logo: '<path d="M4 8h6M7 5v6"/><path d="M14.5 14.5l5 5M19.5 14.5l-5 5"/><path d="M4 19L19 4" opacity=".45"/>',
     };
     function icon(name) {
@@ -162,8 +163,8 @@
                 <button type="button" class="btn buymax" aria-label="買えるだけ">${icon('max')}</button>
               </div>
               <div class="f-lock">${icon('lock')}<span></span></div>`;
-            row.querySelector('.buy1').addEventListener('click', () => { if (AM.buyFactor(s, i)) render(true); });
-            row.querySelector('.buymax').addEventListener('click', () => { if (AM.buyFactorMax(s, i)) render(true); });
+            row.querySelector('.buy1').addEventListener('click', () => { if (AM.buyFactor(s, i)) { flash(row, 'bump'); render(true); } });
+            row.querySelector('.buymax').addEventListener('click', () => { if (AM.buyFactorMax(s, i)) { flash(row, 'bump'); render(true); } });
             list.appendChild(row);
             factorRows.push({
                 row, sep: list.querySelector(`.times-sep[data-i="${i}"]`),
@@ -222,7 +223,7 @@
                 b.type = 'button';
                 b.className = 'up';
                 b.innerHTML = `<span class="up-name"></span><span class="up-desc"></span><span class="up-foot"><span class="up-lv num"></span><span class="up-cost num"></span></span>`;
-                b.addEventListener('click', () => { if (AM.buyUp(s, u.id)) render(true); });
+                b.addEventListener('click', () => { if (AM.buyUp(s, u.id)) { flash(b, 'bump'); render(true); } });
                 shop.appendChild(b);
                 return { u, b, name: b.querySelector('.up-name'), desc: b.querySelector('.up-desc'), lv: b.querySelector('.up-lv'), cost: b.querySelector('.up-cost') };
             });
@@ -295,6 +296,7 @@
         const first = s.layers[k].count === 0;
         if (AM.prestige(s, k)) {
             resetNumWidths();
+            burst(k, barItems[k] && !barItems[k].b.hidden ? barItems[k].b : null);
             if (first) { switchTab(`l${k}`); notify(`${L.cur}を手に入れました。${L.name}のタブで強化を買えます`, 4000); }
             syncSwitches();
             render(true);
@@ -316,6 +318,94 @@
         render(true);
     }
     document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+
+    // ---- 演出 ----
+    const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function flash(el, cls) {
+        if (!el || reduced()) return;
+        el.classList.remove(cls);
+        void el.offsetWidth;   // 同じ演出をもう一度始めるため
+        el.classList.add(cls);
+    }
+    function burst(k, from) {
+        if (reduced()) return;
+        const r = from ? from.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+        const b = document.createElement('div');
+        b.className = 'burst';
+        b.style.setProperty('--lc', `var(--l${k})`);
+        b.style.left = `${r.left + r.width / 2}px`;
+        b.style.top = `${r.top + r.height / 2}px`;
+        document.body.appendChild(b);
+        setTimeout(() => b.remove(), 900);
+    }
+    let lastExp = -1, lastPop = 0;
+    function popNumber() {
+        const e = s.n.gt(0) ? Math.floor(s.n.log10()) : 0;
+        const now = performance.now();
+        if (e > lastExp && lastExp >= 0 && now - lastPop > 900) { lastPop = now; flash($('n-val'), 'pop'); }
+        lastExp = e;
+    }
+
+    // ---- 次にやることの案内 ----
+    function eta(targetLog) {
+        const rate = AM.production(s).mul(AM.speed(s));
+        if (!rate.gt(0)) return '';
+        const sec = D(10).pow(targetLog).sub(s.n).div(rate).toNumber();
+        if (!(sec >= 1)) return '';
+        if (sec > 3 * 86400) return '。今の速さだと、まだかなり先です';
+        return `。今の速さなら約 ${fmtTime(sec)}`;
+    }
+    function guideInfo() {
+        const ln = AM.logN(s);
+        const c = AM.factorCount(s);
+        if (s.layers[1].count === 0 && !AM.canPrestige(s, 1)) {
+            for (let i = 1; i < c; i++) {
+                if (s.factors[i].L > 0) continue;
+                const cost = AM.factorCost(s, i);
+                if (s.n.gte(cost)) return { text: `因子 ${FACTOR_NAMES[i]} を育てよう。掛ける数が増えて、毎秒の生産が大きく伸びます`, prog: 1, tab: 'factors' };
+                return { text: `数が ${fmt(cost)} になったら、因子 ${FACTOR_NAMES[i]} を育てよう${eta(cost.log10())}`, prog: Math.max(0, ln) / cost.log10() };
+            }
+        }
+        for (let k = 1; k <= 4; k++) {
+            if (s.layers[k].count > 0) continue;
+            const L = LAYERS[k];
+            if (AM.canPrestige(s, k)) return { text: `上の「${L.name}に変える」を押してみよう。数と因子が最初に戻る代わりに、${L.name}が手に入ります`, prog: 1 };
+            for (let j = 1; j < k; j++) {
+                const ups = UPGRADES.filter((u) => u.layer === j);
+                if (ups.some((u) => AM.lv(s, u.id) > 0) && !(j === k - 1 && s.layers[j].count < 2)) continue;
+                if (ups.some((u) => AM.canBuyUp(s, u.id))) return { text: `${LAYERS[j].name}で強化を買えます。「${LAYERS[j].name}」のタブを開いて買おう`, prog: 1, tab: `l${j}` };
+            }
+            return { text: `数が ${fmtLog(L.req)} になると、${L.name}に変えられます${eta(L.req)}`, prog: Math.max(0, ln) / L.req };
+        }
+        if (!s.reached) return { text: `数 1e1000000 を目指そう${eta(AM.GOAL_LOG)}`, prog: Math.max(0, ln) / AM.GOAL_LOG };
+        return null;
+    }
+    let guideTab = null;
+    function renderGuide() {
+        const g = guideInfo();
+        const el = $('guide');
+        if (el.hidden !== !g) el.hidden = !g;
+        if (!g) return;
+        setText($('guide-text'), g.text);
+        $('guide-fill').style.width = `${(Math.min(1, Math.max(0, g.prog)) * 100).toFixed(1)}%`;
+        guideTab = g.tab && g.tab !== currentTab ? g.tab : null;
+        el.classList.toggle('link', !!guideTab);
+    }
+    $('guide').addEventListener('click', () => { if (guideTab) switchTab(guideTab); });
+
+    // ---- 段が開いたときの説明 ----
+    const LOSE_TEXT = [null, '数・因子', '数・因子・かけら', '数・因子・かけら・結晶', '数・因子・かけら・結晶・星'];
+    function showLayerIntro(k) {
+        const L = LAYERS[k];
+        $('layer-title').textContent = `数を${L.name}に変えられるようになりました`;
+        $('layer-lose').textContent = `${LOSE_TEXT[k]}が最初に戻る`;
+        $('layer-ic').innerHTML = icon(LAYER_ICON[k]);
+        $('layer-get').textContent = `${L.name}が手に入る`;
+        $('layer-flow').style.setProperty('--lc', `var(--l${k})`);
+        $('layer-body').textContent = `${LAYER_INTRO[k]}上の「${L.name}に変える」ボタンから行えます。`;
+        openDialog($('dlg-layer'));
+    }
+    $('layer-close').addEventListener('click', () => closeDialog($('dlg-layer')));
 
     // ---- 描画 ----
     const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
@@ -345,6 +435,8 @@
         lastRender = now;
 
         setText($('n-val'), fmt(s.n));
+        popNumber();
+        renderGuide();
         const prod = AM.production(s).mul(AM.speed(s));
         setNum($('n-rate'), fmt(prod, 1));
         renderFormula();
@@ -559,7 +651,7 @@
         else AM.tick(s, dt);
         if (s.seen > lastSeenSaved) {
             lastSeenSaved = s.seen;
-            if (s.layers[s.seen].count === 0) notify(`数を${LAYERS[s.seen].name}に変えられるようになりました。上のボタンから`, 4000);
+            if (s.layers[s.seen].count === 0) showLayerIntro(s.seen);
         }
         if (autoSig() !== lastAutoSig) syncSwitches();
         checkGoal();
