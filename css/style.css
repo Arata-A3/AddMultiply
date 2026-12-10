@@ -36,6 +36,7 @@ body {
 }
 textarea, input { user-select: text; -webkit-user-select: text; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fw, .f-lv .num, .f-grow .num { display: inline-block; }
 .ic { width: 1.2em; height: 1.2em; vertical-align: -0.25em; flex-shrink: 0; }
 [hidden] { display: none !important; }
 

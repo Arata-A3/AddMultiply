@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '1.1';
+    const APP_VERSION = '1.2';
     const { D, LAYERS, UPGRADES, FACTOR_NAMES, FACTOR_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -294,6 +294,7 @@
         }
         const first = s.layers[k].count === 0;
         if (AM.prestige(s, k)) {
+            resetNumWidths();
             if (first) { switchTab(`l${k}`); notify(`${L.cur}を手に入れました。${L.name}のタブで強化を買えます`, 4000); }
             syncSwitches();
             render(true);
@@ -318,6 +319,24 @@
 
     // ---- 描画 ----
     const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+    // 数の幅: これまでで一番広かった幅を取っておき、桁が変わっても周りが動かないようにする。
+    // 転生・読み込み・表し方の切り替えで数が大きく変わるときだけ、取っておいた幅を捨てる。
+    let numGen = 0;
+    const resetNumWidths = () => { numGen++; };
+    const textW = (t) => { let w = 0; for (const c of t) w += c.charCodeAt(0) > 0x2000 ? 1.9 : c === '.' ? 0.5 : 1; return w; };
+    function setNum(el, t) {
+        setText(el, t);
+        if (el._g !== numGen) { el._g = numGen; el._w = 0; el.style.minWidth = ''; }
+        const w = textW(t);
+        if (w > el._w) { el._w = w; el.style.minWidth = `${w}ch`; }
+    }
+    const fxW = {};
+    let fxGen = -1;
+    function fxNum(key, t) {
+        if (fxGen !== numGen) { fxGen = numGen; for (const k in fxW) delete fxW[k]; }
+        fxW[key] = Math.max(fxW[key] || 0, textW(t));
+        return `<span class="num fw" style="min-width: ${fxW[key]}ch">${t}</span>`;
+    }
     const setDis = (el, v) => { if (el.disabled !== v) el.disabled = v; };
     let lastRender = 0;
     function render(force = false) {
@@ -327,7 +346,7 @@
 
         setText($('n-val'), fmt(s.n));
         const prod = AM.production(s).mul(AM.speed(s));
-        setText($('n-rate'), fmt(prod, 1));
+        setNum($('n-rate'), fmt(prod, 1));
         renderFormula();
 
         // タブの表示
@@ -364,17 +383,17 @@
         const c = AM.factorCount(s);
         const ex = AM.exponent(s), lm = AM.logMult(s), sp = AM.speed(s);
         const vals = [];
-        for (let i = 0; i < c; i++) vals.push(`<span class="fx-f" style="color: var(--f${i})"><small>${FACTOR_NAMES[i]}</small><b class="num">${fmt(s.factors[i].v, 2)}</b></span>`);
+        for (let i = 0; i < c; i++) vals.push(`<span class="fx-f" style="color: var(--f${i})"><small>${FACTOR_NAMES[i]}</small><b>${fxNum('f' + i, fmt(s.factors[i].v, 2))}</b></span>`);
         const pw = ex > 1.0001;
         // 括弧と「何乗」は最後の因子とくっつけて、行の頭に来ないようにする
         if (pw) {
             vals[0] = `<span class="fx-nb">(${vals[0]}</span>`;
-            vals[c - 1] = `<span class="fx-nb">${vals[c - 1]})<sup class="num">${ex < 1000 ? ex.toFixed(2) : fmt(ex)}</sup><small>乗</small></span>`;
+            vals[c - 1] = `<span class="fx-nb">${vals[c - 1]})<sup>${fxNum('ex', ex < 1000 ? ex.toFixed(2) : fmt(ex))}</sup><small>乗</small></span>`;
         }
         let html = vals.join('<i>×</i>');
-        if (lm > 0.0001) html += `<i>×</i><span class="num">${fmt(D(10).pow(lm), 1)}</span><small>かけらの力</small>`;
+        if (lm > 0.0001) html += `<i>×</i>${fxNum('lm', fmt(D(10).pow(lm), 1))}<small>かけらの力</small>`;
         if (sp > 1) html += `<i>×</i><span class="num">${sp.toFixed(1)}</span><small>速さ</small>`;
-        html += `<span class="fx-total"><i>=</i> 毎秒 <b class="num">${fmt(AM.production(s).mul(sp), 1)}</b></span>`;
+        html += `<span class="fx-total"><i>=</i> 毎秒 <b>${fxNum('tot', fmt(AM.production(s).mul(sp), 1))}</b></span>`;
         const f = $('formula');
         if (f.dataset.h !== html) { f.dataset.h = html; f.innerHTML = html; }
     }
@@ -394,17 +413,17 @@
             }
             setText(r.val, fmt(f.v, 2));
             const a = AM.addRate(s, i).mul(AM.speed(s));
-            setText(r.add, f.L > 0 ? `毎秒 +${fmt(a, 1)}` : '育てると毎秒増えていく');
-            setText(r.mul, k > 0 && f.L > 0 ? `毎秒 ×${(1 + k).toFixed(k < 0.1 ? 3 : 2)}` : '');
-            setText(r.top, `育てると +${fmt(AM.addRateMul(s).mul(AM.speed(s)), 1)}/秒`);
-            setText(r.lv, String(f.L));
+            setNum(r.add, f.L > 0 ? `毎秒 +${fmt(a, 1)}` : '育てると毎秒増えていく');
+            setNum(r.mul, k > 0 && f.L > 0 ? `毎秒 ×${(1 + k).toFixed(k < 0.1 ? 3 : 2)}` : '');
+            setNum(r.top, `育てると +${fmt(AM.addRateMul(s).mul(AM.speed(s)), 1)}/秒`);
+            setNum(r.lv, String(f.L));
             const cost = AM.factorCost(s, i);
-            setText(r.cost, fmt(cost));
+            setNum(r.cost, fmt(cost));
             const can = s.n.gte(cost);
             setDis(r.b1, !can);
             setDis(r.bm, !can);
         }
-        setText($('total-rate'), fmt(AM.production(s).mul(AM.speed(s)), 1));
+        setNum($('total-rate'), fmt(AM.production(s).mul(AM.speed(s)), 1));
         let any = false;
         for (let i = 0; i < c; i++) if (s.n.gte(AM.factorCost(s, i))) { any = true; break; }
         setDis($('buy-all'), !any);
@@ -412,16 +431,16 @@
 
     function renderLayer(k) {
         const ui = layerUi[k], L = LAYERS[k], st = s.layers[k];
-        setText(ui.amt, fmt(st.amt));
+        setNum(ui.amt, fmt(st.amt));
         const g = AM.pendingGain(s, k);
-        setText(ui.gain, g.gte(1) ? `+${fmt(g)} 個` : `数が ${fmtLog(L.req)} になると`);
+        setNum(ui.gain, g.gte(1) ? `+${fmt(g)} 個` : `数が ${fmtLog(L.req)} になると`);
         setDis(ui.btn, g.lt(1));
-        setText(ui.count, String(st.count));
-        setText(ui.total, fmt(st.total));
+        setNum(ui.count, String(st.count));
+        setNum(ui.total, fmt(st.total));
         if (k < 4 && s.seen >= k + 1) {
             ui.passiveWrap.hidden = false;
             setText(ui.passiveName, `${LAYERS[k + 1].cur}による上乗せ`);
-            setText(ui.passive, `×${fmt(AM.passiveMult(s, k), 2)}`);
+            setNum(ui.passive, `×${fmt(AM.passiveMult(s, k), 2)}`);
         } else ui.passiveWrap.hidden = true;
         ui.cards.forEach((c) => {
             const lv = AM.lv(s, c.u.id);
@@ -451,7 +470,7 @@
     }
 
     // ---- 設定 ----
-    document.querySelectorAll('#seg-notation button').forEach((b) => b.addEventListener('click', () => { s.notation = b.dataset.v; saveGame(); render(true); }));
+    document.querySelectorAll('#seg-notation button').forEach((b) => b.addEventListener('click', () => { s.notation = b.dataset.v; resetNumWidths(); saveGame(); render(true); }));
     document.querySelectorAll('#seg-appearance button').forEach((b) => b.addEventListener('click', () => { s.appearance = b.dataset.v; applyAppearance(); saveGame(); render(true); }));
     function applyAppearance() {
         const a = s ? s.appearance : 'system';
@@ -497,6 +516,7 @@
         const before = serialize();
         try {
             s = AM.fromSave(p);
+            resetNumWidths();
             s.lastSeen = Date.now();
             saveGame();
             syncSwitches();
