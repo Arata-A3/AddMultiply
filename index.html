@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>AddMultiply</title>
-<meta name="description" content="掛ける数をそろえて育て、数のカードと + × で式を組む。考えるほど速く、数が果てしなく大きくなる放置ゲーム。">
+<meta name="description" content="掛ける数をそろえて育て、数のカードと + × で式を組み、決まりの違う世界を並べ、塔を建てる。考えるほど速く、数が果てしなく大きくなる放置ゲーム。">
 <meta name="theme-color" content="#14131c">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AddMultiply">
 <meta property="og:title" content="AddMultiply">
-<meta property="og:description" content="掛ける数をそろえて育て、数のカードと + × で式を組む。考えるほど速く、数が果てしなく大きくなる放置ゲーム。">
+<meta property="og:description" content="掛ける数をそろえて育て、数のカードと + × で式を組み、決まりの違う世界を並べ、塔を建てる。考えるほど速く、数が果てしなく大きくなる放置ゲーム。">
 <meta property="og:url" content="https://arata-a3.github.io/AddMultiply/">
 <meta property="og:image" content="https://arata-a3.github.io/AddMultiply/og-image.png">
 <meta property="og:image:width" content="512">
@@ -20,7 +20,7 @@
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary">
 <script>try { const a = JSON.parse(localStorage.getItem('addmultiply_save') || '{}').appearance; if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a; } catch (e) { }</script>
-<link rel="stylesheet" href="css/style.css?v=2.1">
+<link rel="stylesheet" href="css/style.css?v=2.2">
 </head>
 <body>
 <div id="app">
@@ -40,6 +40,8 @@
   <nav class="tabs" id="tabs" role="tablist">
     <button type="button" class="tab" data-tab="bal" role="tab"><span data-icon="balance"></span><span>均衡</span></button>
     <button type="button" class="tab" data-tab="calc" role="tab"><span data-icon="calc"></span><span>演算</span></button>
+    <button type="button" class="tab" data-tab="split" role="tab"><span data-icon="worlds"></span><span>分割</span></button>
+    <button type="button" class="tab" data-tab="tower" role="tab"><span data-icon="tower"></span><span>塔</span></button>
     <button type="button" class="tab" data-tab="ach" role="tab"><span data-icon="medal"></span><span>実績</span></button>
     <button type="button" class="tab" data-tab="graph" role="tab"><span data-icon="chart"></span><span>グラフ</span></button>
     <button type="button" class="tab" data-tab="settings" role="tab"><span data-icon="gear"></span><span>設定</span></button>
@@ -56,6 +58,8 @@
       <div class="factor-list" id="num-list"></div>
     </section>
     <section class="pane" id="pane-calc"></section>
+    <section class="pane" id="pane-split"></section>
+    <section class="pane" id="pane-tower"></section>
     <section class="pane" id="pane-graph">
       <div class="card">
         <div class="g-head">
@@ -128,7 +132,7 @@
     </section>
   </main>
 
-  <footer class="foot"><button type="button" class="version" id="version">v2.1</button></footer>
+  <footer class="foot"><button type="button" class="version" id="version">v2.2</button></footer>
 </div>
 
 <dialog class="dlg" id="dlg-confirm">
@@ -172,11 +176,11 @@
 
 <div class="toast" id="toast" popover="manual"></div>
 
-<script src="lib/break_infinity.min.js?v=2.1"></script>
-<script src="js/game.js?v=2.1"></script>
-<script src="js/save-store.js?v=2.1"></script>
-<script src="js/version-history.js?v=2.1"></script>
-<script src="js/sound.js?v=2.1"></script>
-<script src="js/app.js?v=2.1"></script>
+<script src="lib/break_infinity.min.js?v=2.2"></script>
+<script src="js/game.js?v=2.2"></script>
+<script src="js/save-store.js?v=2.2"></script>
+<script src="js/version-history.js?v=2.2"></script>
+<script src="js/sound.js?v=2.2"></script>
+<script src="js/app.js?v=2.2"></script>
 </body>
 </html>

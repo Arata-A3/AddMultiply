@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.1';
+    const APP_VERSION = '2.2';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,6 +31,8 @@
         chart: '<path d="M4 4v16h16"/><path d="M7.5 15l4-4.5 3 3L20 7"/>',
         balance: '<path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',
         calc: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8.5h3.5M9.75 6.75v3.5M13.5 8.5H17M8.5 14.5l2.5 2.5M11 14.5l-2.5 2.5M13.5 15.75H17"/>',
+        worlds: '<circle cx="7.5" cy="7.5" r="4"/><circle cx="16.5" cy="7.5" r="4"/><circle cx="7.5" cy="16.5" r="4"/><circle cx="16.5" cy="16.5" r="4"/>',
+        tower: '<path d="M7 21V9l5-5 5 5v12"/><path d="M4 21h16M10 12h4M10 16h4"/>',
         medal: '<circle cx="12" cy="15" r="6"/><path d="M8.5 10.2L6 3h4l2 5 2-5h4l-2.5 7.2"/><path d="M12 12.5v5"/>',
     };
     function icon(name) {
@@ -287,9 +289,186 @@
             render(true);
         });
         cshop.appendChild(slotB);
-        // 強化
-        const shop = $('calc-shop');
-        const ups = UPGRADES.filter((u) => u.layer === 1).map((u) => {
+        const ups = makeShop($('calc-shop'), 1);
+        const autos = $('calc-autos');
+        autoEls.push(makeSwitch(autos, 'buy', '自動で育てる', () => AM.lv(s, 'c_auto')), makeSwitch(autos, 'l1', '自動で演算に進む', () => AM.lv(s, 'c_autoP')), makeSwitch(autos, 'calc', '自動でカードを買い、式を組む', () => AM.floorHas(s, 'f_calc')));
+        calcUi = { cardBtns, slotB, slotOwn: slotB.querySelector('.cb-own'), slotCost: slotB.querySelector('.cb-cost'), ups };
+    }
+    // 分割: 世界
+    const EFF_LABEL = { plain: '毎秒の生産', solo: '育てると増える量', pair: '手に入る点', steep: '手に入る種' };
+    let splitUi = null;
+    function buildSplit() {
+        const pane = $('pane-split');
+        pane.innerHTML = `
+          <div class="card layer-head" style="--lc: var(--l2)">
+            <div class="lh-top">
+              <div class="lh-cur"><span class="lh-ic">${icon('worlds')}</span><div><div class="label">種</div><div class="value num" id="sd-amt"></div></div></div>
+              <button type="button" class="btn btn-prestige" id="split-go"><span class="p-name">分割に進む</span><span class="p-gain num"></span></button>
+            </div>
+            <p class="hint">分割に進むと、数と掛ける数に加えて、点・カード・式・点の強化が最初に戻ります。自動にする 2 つの強化と、種・種の強化・世界は残ります。</p>
+            <dl class="lh-stats">
+              <div><dt>進んだ回数</dt><dd class="num" id="split-count"></dd></div>
+              <div><dt>これまでの種</dt><dd class="num" id="split-total"></dd></div>
+            </dl>
+            <div class="lh-autos" id="split-autos"></div>
+          </div>
+          <div class="card">
+            <h2>世界</h2>
+            <p class="hint">世界は、それぞれの決まりの中で数を自動で育てます。世界の数が大きいほど、決まりごとの効き目が強くなります。同じ決まりの世界が 2 つあると、大きいほうだけが効きます。決まりを変えると、その世界は最初からになります。</p>
+          </div>
+          <div class="worlds" id="worlds"></div>
+          <div class="shop-head"><h2>種で買う</h2></div>
+          <div class="shop" id="split-shop"></div>`;
+        $('split-go').addEventListener('click', () => doPrestige(2));
+        const list = $('worlds');
+        const cards = [];
+        for (let i = 0; i < AM.WORLD_MAX; i++) {
+            const el = document.createElement('div');
+            el.className = 'card world';
+            el.innerHTML = `
+              <div class="w-head"><span class="w-ic">${icon('worlds')}</span><b>世界 ${i + 1}</b><span class="w-name"></span><button type="button" class="btn btn-small w-change">決まりを変える</button></div>
+              <div class="w-body">
+                <div class="w-num"><small>世界の数</small><b class="num"></b></div>
+                <div class="w-eff"></div>
+              </div>
+              <p class="hint w-rule"></p>
+              <div class="seg w-rules" role="group" aria-label="世界 ${i + 1} の決まり">
+                ${AM.WORLD_RULES.map((r) => `<button type="button" data-r="${r.id}"><b>${esc(r.name)}</b><small>${esc(EFF_LABEL[r.id])}が増える</small></button>`).join('')}
+              </div>
+              <p class="hint w-lock">${icon('lock')}種の強化「世界を増やす」で使えるようになります。</p>`;
+            el.querySelectorAll('.w-rules button').forEach((b) => b.addEventListener('click', () => chooseRule(i, b.dataset.r)));
+            const chg = el.querySelector('.w-change');
+            chg.addEventListener('click', () => { cards[i].open = !cards[i].open; render(true); });
+            list.appendChild(el);
+            cards.push({ el, chg, open: false, name: el.querySelector('.w-name'), num: el.querySelector('.w-num b'), eff: el.querySelector('.w-eff'), rule: el.querySelector('.w-rule'), btns: [...el.querySelectorAll('.w-rules button')], body: el.querySelector('.w-body'), seg: el.querySelector('.w-rules'), lock: el.querySelector('.w-lock') });
+        }
+        const ups = makeShop($('split-shop'), 2);
+        autoEls.push(makeSwitch($('split-autos'), 'l2', '自動で分割に進む', () => AM.floorHas(s, 'f_auto')));
+        splitUi = { cards, ups };
+    }
+    async function chooseRule(i, rule) {
+        const wd = s.worlds[i];
+        if (wd && wd.rule === rule) return;
+        if (wd && wd.rule && wd.grown > 0) {
+            const ok = await ask('世界の決まりを変える', `世界 ${i + 1} は最初からになります。今の世界の数 ${fmt(wd.n)} はなくなります。`, '変える');
+            if (!ok) return;
+        }
+        if (!AM.setWorldRule(s, i, rule)) return;
+        splitUi.cards[i].open = false;
+        Sound.up(0);
+        flash(splitUi.cards[i].el, 'bump');
+        render(true);
+        saveGame();
+    }
+    function renderSplit() {
+        const st = s.layers[2];
+        setNum($('sd-amt'), fmt(st.amt));
+        const g = AM.pendingGain(s, 2);
+        setNum($('split-go').querySelector('.p-gain'), g.gte(1) ? `種 +${fmt(g)}` : `数が ${fmtLog(LAYERS[2].req)} になると`);
+        setDis($('split-go'), g.lt(1));
+        setNum($('split-count'), `${st.count} 回`);
+        setNum($('split-total'), fmt(st.total));
+        const slots = AM.worldSlots(s);
+        // 決まりごとに、いちばん大きい世界
+        const best = {};
+        for (let i = 0; i < slots; i++) {
+            const wd = s.worlds[i];
+            if (wd && wd.rule && (best[wd.rule] === undefined || AM.worldLog(wd) > AM.worldLog(s.worlds[best[wd.rule]]))) best[wd.rule] = i;
+        }
+        splitUi.cards.forEach((c, i) => {
+            const locked = i >= slots;
+            const hide = i > slots || (locked && slots >= AM.WORLD_MAX);
+            if (c.el.hidden !== hide) c.el.hidden = hide;
+            if (hide) return;
+            c.el.classList.toggle('locked', locked);
+            const wd = s.worlds[i];
+            const R = !locked && wd && wd.rule ? AM.WR[wd.rule] : null;
+            c.body.hidden = locked; c.rule.hidden = locked; c.lock.hidden = !locked;
+            c.seg.hidden = locked || (!!R && !c.open);
+            c.chg.hidden = !R;
+            setText(c.chg, c.open ? 'やめる' : '決まりを変える');
+            if (locked) { setText(c.name, ''); return; }
+            c.el.classList.toggle('empty', !R);
+            c.el.style.setProperty('--wc', R ? `var(--w-${R.id})` : 'var(--line)');
+            setText(c.name, R ? R.name : '決まりを選んでください');
+            setText(c.rule, R ? `${R.rule}。掛ける数を ${wd.open} つ使っています。` : '下から決まりを選ぶと、この世界が動き始めます。');
+            setNum(c.num, R ? fmt(wd.n) : '-');
+            let eff = '';
+            if (R) eff = best[R.id] === i ? `${EFF_LABEL[R.id]} ×${fmt(D(10).pow(AM.worldEffectLog(s, R.id)), 2)}` : '同じ決まりのもっと大きい世界があるので、効いていません';
+            setText(c.eff, eff);
+            c.eff.classList.toggle('off', !!R && best[R.id] !== i);
+            c.btns.forEach((b) => { const on = !!R && b.dataset.r === R.id; if (b.getAttribute('aria-pressed') !== String(on)) b.setAttribute('aria-pressed', String(on)); });
+        });
+        renderShop(splitUi.ups);
+    }
+
+    // 塔: 階
+    let towerUi = null;
+    function buildTower() {
+        const pane = $('pane-tower');
+        pane.innerHTML = `
+          <div class="card layer-head" style="--lc: var(--l3)">
+            <div class="lh-top">
+              <div class="lh-cur"><span class="lh-ic">${icon('tower')}</span><div><div class="label">石</div><div class="value num" id="st-amt"></div></div></div>
+              <button type="button" class="btn btn-prestige" id="tower-go"><span class="p-name">塔に進む</span><span class="p-gain num"></span></button>
+            </div>
+            <p class="hint">塔に進むと、数・点・カード・式・種と、種の強化が最初に戻ります。石・建てた階・世界は残ります。</p>
+            <dl class="lh-stats">
+              <div><dt>進んだ回数</dt><dd class="num" id="tower-count"></dd></div>
+              <div><dt>建てた階</dt><dd class="num" id="tower-floors"></dd></div>
+              <div><dt>塔の力</dt><dd class="num" id="tower-mult"></dd></div>
+            </dl>
+          </div>
+          <div class="card">
+            <h2>塔</h2>
+            <p class="hint">石で、下の階から順に建てます。建てた階は塔に進んでも残ります。階 1 つごとに毎秒の生産が ×${fmt(AM.FLOOR_MULT)} になり、それぞれの階の働きも加わります。</p>
+            <div class="floors" id="floors"></div>
+          </div>`;
+        $('tower-go').addEventListener('click', () => doPrestige(3));
+        const list = $('floors');
+        const rows = AM.FLOORS.map((f, i) => {
+            const el = document.createElement('div');
+            el.className = 'floor';
+            el.innerHTML = `<span class="fl-no num">${i + 1} 階</span><span class="fl-text"><b>${esc(f.name)}</b><small>${esc(f.desc)}</small></span><span class="fl-state num"></span><button type="button" class="btn fl-build"><span>建てる</span><span class="num">${fmtSmall(f.cost)} 石</span></button>`;
+            const b = el.querySelector('.fl-build');
+            b.addEventListener('click', () => {
+                if (s.floors !== i || !AM.buildFloor(s)) return;
+                Sound.prestige(3);
+                flash(el, 'bump');
+                burst(3, b);
+                notify(`${f.name}を建てました`);
+                syncSwitches();
+                render(true);
+                saveGame();
+            });
+            list.appendChild(el);
+            return { el, b, state: el.querySelector('.fl-state') };
+        });
+        towerUi = { rows };
+    }
+    function renderTower() {
+        const st = s.layers[3];
+        setNum($('st-amt'), fmt(st.amt));
+        const g = AM.pendingGain(s, 3);
+        setNum($('tower-go').querySelector('.p-gain'), g.gte(1) ? `石 +${fmt(g)}` : `数が ${fmtLog(LAYERS[3].req)} になると`);
+        setDis($('tower-go'), g.lt(1));
+        setNum($('tower-count'), `${st.count} 回`);
+        setNum($('tower-floors'), `${s.floors} / ${AM.FLOORS.length}`);
+        setNum($('tower-mult'), `×${fmt(D(10).pow(AM.towerLog(s)), 2)}`);
+        towerUi.rows.forEach((r, i) => {
+            const built = i < s.floors, next = i === s.floors;
+            r.el.classList.toggle('built', built);
+            r.el.classList.toggle('next', next);
+            r.el.classList.toggle('future', i > s.floors);
+            if (r.b.hidden === next) r.b.hidden = !next;
+            if (next) setDis(r.b, st.amt.lt(AM.FLOORS[i].cost));
+            setText(r.state, built ? '建てた' : next ? '' : `${fmtSmall(AM.FLOORS[i].cost)} 石`);
+        });
+    }
+
+    // 強化の店（段 k の通貨で買う）
+    function makeShop(shop, k) {
+        return UPGRADES.filter((u) => u.layer === k).map((u) => {
             const b = document.createElement('button');
             b.type = 'button';
             b.className = 'up';
@@ -311,9 +490,18 @@
             shop.appendChild(b);
             return { u, b, name: b.querySelector('.up-name'), desc: b.querySelector('.up-desc'), lv: b.querySelector('.up-lv'), cost: b.querySelector('.up-cost') };
         });
-        const autos = $('calc-autos');
-        const autoEls = [makeSwitch(autos, 'buy', '自動で育てる', 'c_auto'), makeSwitch(autos, 'l1', '自動で演算に進む', 'c_autoP')];
-        calcUi = { cardBtns, slotB, slotOwn: slotB.querySelector('.cb-own'), slotCost: slotB.querySelector('.cb-cost'), ups, autoEls };
+    }
+    function renderShop(ups) {
+        ups.forEach((c) => {
+            const lv = AM.lv(s, c.u.id);
+            const mx = AM.upMaxed(s, c.u.id);
+            setText(c.name, c.u.name);
+            setText(c.desc, c.u.desc(lv));
+            setText(c.lv, c.u.max === 1 ? (lv ? '済み' : '') : (mx ? `Lv ${lv} 最大` : `Lv ${lv}`));
+            setText(c.cost, mx ? '' : `${fmt(AM.upCost(s, c.u.id))} ${LAYERS[c.u.layer].cur}`);
+            c.b.classList.toggle('maxed', mx);
+            setDis(c.b, mx || !AM.canBuyUp(s, c.u.id));
+        });
     }
     // 式を変えたとき、答えが何倍になったかを浮かべる
     function exprFloat(from, before) {
@@ -322,19 +510,20 @@
         floatText(from, `答え ${fmtSmall(before)} から ${fmtSmall(after)}`);
     }
     const fmtSmall = (x) => (x < 1e6 ? String(Math.round(x)) : fmt(x));
-    function makeSwitch(parent, key, label, upId) {
+    const autoEls = [];
+    function makeSwitch(parent, key, label, has) {
         const w = document.createElement('label');
         w.className = 'switch';
         w.innerHTML = `<input type="checkbox"><span>${esc(label)}</span>`;
         const input = w.querySelector('input');
         input.addEventListener('change', () => { s.auto[key] = input.checked; syncSwitches(); saveGame(); });
         parent.appendChild(w);
-        return { w, input, key, upId };
+        return { w, input, key, has };
     }
     function syncSwitches() {
-        calcUi.autoEls.forEach((a) => {
+        autoEls.forEach((a) => {
             a.input.checked = !!s.auto[a.key];
-            a.w.hidden = !AM.lv(s, a.upId);
+            a.w.hidden = !a.has();
         });
         $('auto-buy').checked = !!s.auto.buy;
         $('auto-buy-wrap').hidden = !AM.lv(s, 'c_auto');
@@ -342,35 +531,43 @@
     }
     $('auto-buy').addEventListener('change', (e) => { s.auto.buy = e.target.checked; syncSwitches(); saveGame(); });
 
-    // 上の「演算に進む」
-    let bar = null;
+    // 段ごとの見た目と言葉
+    const LUI = [null,
+        { icon: 'calc', go: '演算に進む', done: '演算に進んだ', tab: 'calc', lose: '数と掛ける数', first: '点を手に入れました。点でカードを買い、式に置いてみよう' },
+        { icon: 'worlds', go: '分割に進む', done: '分割に進んだ', tab: 'split', lose: '数・掛ける数・点・カード・式・点の強化', first: '種を手に入れました。分割のタブで、世界の決まりを選ぼう' },
+        { icon: 'tower', go: '塔に進む', done: '塔に進んだ', tab: 'tower', lose: '数・点・カード・式・種・種の強化', first: '石を手に入れました。塔のタブで、1 階を建てよう' },
+    ];
+    // 上の「〜に進む」
+    const bars = [];
     function buildBar() {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'pb';
-        b.style.setProperty('--lc', 'var(--l1)');
-        b.innerHTML = `<span class="pb-ic">${icon('calc')}</span><span class="pb-text"><span class="pb-name">演算に進む</span><span class="pb-gain num"></span><span class="pb-next num"></span></span>`;
-        b.addEventListener('click', () => doPrestige(1));
-        $('prestige-bar').appendChild(b);
-        bar = { b, gain: b.querySelector('.pb-gain'), next: b.querySelector('.pb-next') };
+        for (let k = 1; k < LAYERS.length; k++) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'pb';
+            b.style.setProperty('--lc', `var(--l${k})`);
+            b.innerHTML = `<span class="pb-ic">${icon(LUI[k].icon)}</span><span class="pb-text"><span class="pb-name">${LUI[k].go}</span><span class="pb-gain num"></span><span class="pb-next num"></span></span>`;
+            b.addEventListener('click', () => doPrestige(k));
+            $('prestige-bar').appendChild(b);
+            bars[k] = { b, gain: b.querySelector('.pb-gain'), next: b.querySelector('.pb-next') };
+        }
     }
 
     async function doPrestige(k) {
         if (!AM.canPrestige(s, k)) return;
-        const L = LAYERS[k];
+        const L = LAYERS[k], U = LUI[k];
         if (s.layers[k].count === 0) {
-            const ok = await ask('演算に進む', `数と掛ける数が最初に戻ります。代わりに点を ${fmt(AM.pendingGain(s, k))} 手に入れます。`, '進む');
+            const ok = await ask(U.go, `${U.lose}が最初に戻ります。代わりに${L.cur}を ${fmt(AM.pendingGain(s, k))} 手に入れます。`, '進む');
             if (!ok) return;
         }
         const first = s.layers[k].count === 0;
         const gain = AM.pendingGain(s, k);
         if (AM.prestige(s, k)) {
             resetNumWidths();
-            const from = bar && !bar.b.hidden ? bar.b : null;
+            const from = bars[k] && !bars[k].b.hidden ? bars[k].b : null;
             burst(k, from);
             Sound.prestige(k);
             if (from) { from._ft = 0; floatText(from, `+${fmt(gain)} ${L.cur}`); }
-            if (first) { switchTab('calc'); notify('点を手に入れました。点でカードを買い、式に置いてみよう', 4500); }
+            if (first) { switchTab(U.tab); notify(U.first, 4500); }
             syncSwitches();
             render(true);
             saveGame();
@@ -524,6 +721,23 @@
         if (s.layers[1].count < 3 && !(AM.activeExpr(s).ops.includes('+')) && s.expr.cards.includes(1)) return { text: '1 は掛けても増えません。1 の右の記号を押して「+」にしてみよう', prog: 1, tab: 'calc' };
         const cheap = AM.CARD_VALUES.map((v) => AM.cardCost(s, v)).reduce((a, b) => (a.lt(b) ? a : b));
         if (s.layers[1].amt.gte(cheap) && s.layers[1].count < 5) return { text: '点でカードや強化を買えます。演算のタブを開こう', prog: 1, tab: 'calc' };
+        // 分割・塔
+        const slots = AM.worldSlots(s);
+        for (let i = 0; i < slots; i++) if (!s.worlds[i] || !s.worlds[i].rule) return { text: '分割のタブで、世界の決まりを選ぼう。世界が自動で育ち始めます', prog: 1, tab: 'split' };
+        const fc = AM.floorCost(s);
+        if (s.seen >= 3 && fc && s.layers[3].amt.gte(fc)) return { text: `塔のタブで、次の階「${AM.FLOORS[s.floors].name}」を建てよう`, prog: 1, tab: 'tower' };
+        for (let k = LAYERS.length - 1; k >= 2; k--) {
+            if (s.seen >= k && s.layers[k].count === 0) {
+                if (AM.canPrestige(s, k)) return { text: `上の「${LUI[k].go}」を押してみよう。${LUI[k].lose}が最初に戻る代わりに、${LAYERS[k].cur}が手に入ります`, prog: 1 };
+                return { text: `数が ${fmtLog(LAYERS[k].req)} になると、${LAYERS[k].name}に進めます${eta(LAYERS[k].req)}`, prog: Math.max(0, ln) / LAYERS[k].req };
+            }
+        }
+        // 演算に自動で進んでいるときは、次の段や階を目指す
+        if (AM.lv(s, 'c_autoP') && s.auto.l1) {
+            const nk = s.seen + 1;
+            if (nk < LAYERS.length) return { text: `数が ${fmtLog(LAYERS[nk].req)} になると、${LAYERS[nk].name}に進めます${eta(LAYERS[nk].req)}`, prog: Math.max(0, ln) / LAYERS[nk].req };
+            if (fc) return { text: `次の階「${AM.FLOORS[s.floors].name}」まで 石 ${fmt(s.layers[3].amt)} / ${fmt(fc)}`, prog: s.layers[3].amt.div(fc).toNumber() };
+        }
         if (AM.canPrestige(s, 1)) {
             const g = AM.pendingGain(s, 1);
             return { text: `今進むと点が ${fmt(g)} 手に入ります。数 ${fmtLog(AM.nextGainLog(s, 1))} で 1 増えます`, prog: 1 };
@@ -544,13 +758,19 @@
     $('guide').addEventListener('click', () => { if (guideTab) switchTab(guideTab); });
 
     // ---- 段が開いたときの説明 ----
-    function showLayerIntro() {
-        $('layer-title').textContent = '演算に進めるようになりました';
-        $('layer-lose').textContent = '数と掛ける数が最初に戻る';
-        $('layer-ic').innerHTML = icon('calc');
-        $('layer-get').textContent = '点が手に入る';
-        $('layer-flow').style.setProperty('--lc', 'var(--l1)');
-        $('layer-body').textContent = `${CALC_INTRO}上の「演算に進む」ボタンから行えます。`;
+    const INTRO = [null,
+        CALC_INTRO,
+        '種で世界を増やし、世界ごとに決まりを選びます。世界はそれぞれの決まりの中で自動で育ち、決まりごとに違うやり方で本体を強くします。違う決まりの世界を並べるほど強くなります。',
+        '石で塔の階を下から順に建てます。建てた階と世界は塔に進んでも残り、階 1 つごとに毎秒の生産が大きく増えます。階には、演算や分割を自動にする働きもあります。',
+    ];
+    const INTRO_LOSE = [null, '数と掛ける数が最初に戻る', '数・点・カード・式が最初に戻る', '分割までのものが最初に戻る'];
+    function showLayerIntro(k) {
+        $('layer-title').textContent = `${LAYERS[k].name}に進めるようになりました`;
+        $('layer-lose').textContent = INTRO_LOSE[k];
+        $('layer-ic').innerHTML = icon(LUI[k].icon);
+        $('layer-get').textContent = `${LAYERS[k].cur}が手に入る`;
+        $('layer-flow').style.setProperty('--lc', `var(--l${k})`);
+        $('layer-body').textContent = `${INTRO[k]}上の「${LUI[k].go}」ボタンから行えます。`;
         openDialog($('dlg-layer'));
     }
     $('layer-close').addEventListener('click', () => closeDialog($('dlg-layer')));
@@ -590,24 +810,29 @@
         renderFormula();
 
         document.querySelectorAll('.tab').forEach((t) => {
-            const hide = t.dataset.tab === 'calc' ? s.seen < 1 : t.dataset.tab === 'ach' ? AM.achCount(s) === 0 : false;
+            const tb = t.dataset.tab;
+            const hide = tb === 'calc' ? s.seen < 1 : tb === 'split' ? s.seen < 2 : tb === 'tower' ? s.seen < 3 : tb === 'ach' ? AM.achCount(s) === 0 : false;
             if (t.hidden !== hide) t.hidden = hide;
         });
 
-        const show = s.seen >= 1;
-        if (bar.b.hidden === show) bar.b.hidden = !show;
-        if (show) {
-            const g = AM.pendingGain(s, 1);
+        for (let k = 1; k < LAYERS.length; k++) {
+            const bar = bars[k];
+            const show = s.seen >= k;
+            if (bar.b.hidden === show) bar.b.hidden = !show;
+            if (!show) continue;
+            const g = AM.pendingGain(s, k);
             const can = g.gte(1);
             bar.b.classList.toggle('ready', can);
             setDis(bar.b, !can);
-            setText(bar.gain, can ? `点 +${fmt(g)}` : `数が ${fmtLog(LAYERS[1].req)} になると`);
-            setText(bar.next, can ? `数 ${fmtLog(AM.nextGainLog(s, 1))} で 1 増える` : '');
+            setText(bar.gain, can ? `${LAYERS[k].cur} +${fmt(g)}` : `数が ${fmtLog(LAYERS[k].req)} になると`);
+            setText(bar.next, can ? `数 ${fmtLog(AM.nextGainLog(s, k))} で 1 増える` : '');
         }
-        $('prestige-bar').hidden = !show;
+        $('prestige-bar').hidden = s.seen < 1;
 
         if (currentTab === 'bal') renderNums();
         if (currentTab === 'calc') renderCalc();
+        if (currentTab === 'split') renderSplit();
+        if (currentTab === 'tower') renderTower();
         if (currentTab === 'settings') renderSettings();
         if (currentTab === 'ach') renderAch();
         if (currentTab === 'graph') renderGraph(force);
@@ -621,6 +846,9 @@
         const ev = AM.exprValue(s), la = AM.achLog(s);
         if (s.seen >= 1) html += `<i>×</i>${fxNum('ex', fmtSmall(ev))}<small>式の答え</small>`;
         if (la > 0) html += `<i>×</i>${fxNum('la', fmt(D(10).pow(la), 2))}<small>実績</small>`;
+        const lw = AM.worldEffectLog(s, 'plain'), lt = AM.towerLog(s);
+        if (lw > 0) html += `<i>×</i>${fxNum('lw', fmt(D(10).pow(lw), 2))}<small>世界</small>`;
+        if (lt > 0) html += `<i>×</i>${fxNum('lt', fmt(D(10).pow(lt), 2))}<small>塔</small>`;
         html += `<span class="fx-total"><i>=</i> 毎秒 <b>${fxNum('tot', fmt(totalRate(), 1))}</b></span>`;
         const f = $('formula');
         if (f.dataset.h !== html) { f.dataset.h = html; f.innerHTML = html; }
@@ -705,29 +933,13 @@
             const cost = AM.cardCost(s, c.v);
             setText(c.own, `${s.cards[c.v] || 0} 枚持っている`);
             setText(c.cost, `${fmt(cost)} 点`);
-            const dis = st.amt.lt(cost);
-            c.b.classList.toggle('cant', dis);
-            setDis(c.b, dis);
+            setDis(c.b, st.amt.lt(cost));
         });
         const maxed = s.slots >= AM.SLOT_MAX;
         setText(calcUi.slotOwn, `式の枠 ${s.slots} 個`);
         setText(calcUi.slotCost, maxed ? 'これ以上増やせません' : `枠を増やす ${fmt(AM.slotCost(s.slots))} 点`);
-        const sd = maxed || st.amt.lt(AM.slotCost(s.slots));
-        calcUi.slotB.classList.toggle('cant', sd);
-        setDis(calcUi.slotB, sd);
-        // 強化
-        calcUi.ups.forEach((c) => {
-            const lv = AM.lv(s, c.u.id);
-            const mx = AM.upMaxed(s, c.u.id);
-            setText(c.name, c.u.name);
-            setText(c.desc, c.u.desc(lv));
-            setText(c.lv, c.u.max === 1 ? (lv ? '済み' : '') : (mx ? `Lv ${lv} 最大` : `Lv ${lv}`));
-            setText(c.cost, mx ? '' : `${fmt(AM.upCost(s, c.u.id))} 点`);
-            c.b.classList.toggle('maxed', mx);
-            const dis = mx || !AM.canBuyUp(s, c.u.id);
-            c.b.classList.toggle('cant', dis);
-            setDis(c.b, dis);
-        });
+        setDis(calcUi.slotB, maxed || st.amt.lt(AM.slotCost(s.slots)));
+        renderShop(calcUi.ups);
     }
 
     // ---- 実績 ----
@@ -760,6 +972,8 @@
             ['遊んだ時間', fmtTime(s.playTime)],
             ['これまでで最大の数', fmt(D(10).pow(s.bestLog))],
             ...(s.seen >= 1 ? [['演算に進んだ回数', `${s.layers[1].count} 回`], ['式の答え', fmtSmall(AM.exprValue(s))]] : []),
+            ...(s.seen >= 2 ? [['分割に進んだ回数', `${s.layers[2].count} 回`]] : []),
+            ...(s.seen >= 3 ? [['塔に進んだ回数', `${s.layers[3].count} 回`], ['建てた階', `${s.floors} / ${AM.FLOORS.length}`]] : []),
             ['実績', `${AM.achCount(s)} / ${AM.ACHIEVEMENTS.length} 個`],
         ];
         const html = rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd class="num">${esc(b)}</dd></div>`).join('');
@@ -970,7 +1184,7 @@
         graphData = { pts, X, Y, padL, W, padR };
         // 凡例
         const leg = [`<span class="lg"><i class="lg-line"></i>数</span>`];
-        if (s.seen >= 1) leg.push('<span class="lg"><i class="lg-mark" style="border-color: var(--l1)"></i>演算に進んだ</span>');
+        for (let k = 1; k <= s.seen; k++) leg.push(`<span class="lg"><i class="lg-mark" style="border-color: var(--l${k})"></i>${LUI[k].done}</span>`);
         const lh = leg.join('');
         const lgEl = $('g-legend');
         if (lgEl.dataset.h !== lh) { lgEl.dataset.h = lh; lgEl.innerHTML = lh; }
@@ -1039,15 +1253,18 @@
 
     // ---- 留守の間のまとめ ----
     function snapshot() {
-        return { n: s.n, rate: totalRate(), amt: s.layers[1].amt, count: s.layers[1].count };
+        return { n: s.n, rate: totalRate(), amt: s.layers.map((L) => L && L.amt), count: s.layers.map((L) => L && L.count), floors: s.floors };
     }
     function showAway(sec, before) {
         const rows = [];
         rows.push(['数', `${fmt(before.n)} から ${fmt(s.n)}`]);
         rows.push(['毎秒', `${fmt(before.rate, 1)} から ${fmt(totalRate(), 1)}`]);
-        const dc = s.layers[1].count - before.count;
-        if (dc > 0) rows.push(['演算に進んだ', `${dc} 回`]);
-        if (s.seen >= 1 && !s.layers[1].amt.eq(before.amt)) rows.push(['持っている点', `${fmt(before.amt)} から ${fmt(s.layers[1].amt)}`]);
+        for (let k = 1; k <= s.seen; k++) {
+            const dc = s.layers[k].count - before.count[k];
+            if (dc > 0) rows.push([LUI[k].done, `${dc} 回`]);
+            if (!s.layers[k].amt.eq(before.amt[k])) rows.push([`持っている${LAYERS[k].cur}`, `${fmt(before.amt[k])} から ${fmt(s.layers[k].amt)}`]);
+        }
+        if (s.floors > before.floors) rows.push(['建てた階', `${before.floors} から ${s.floors}`]);
         const got = (s.newAch || []).map((id) => AM.ACHIEVEMENTS.find((a) => a.id === id).name);
         s.newAch = [];
         if (got.length) rows.push(['実績', got.map((g) => `「${g}」`).join('')]);
@@ -1078,7 +1295,7 @@
     // ---- 時間を進める ----
     let lastTick = Date.now();
     let lastSeenSaved = 0, lastAutoSig = '';
-    const autoSig = () => ['c_auto', 'c_autoP'].map((id) => AM.lv(s, id)).join('');
+    const autoSig = () => `${AM.lv(s, 'c_auto')}${AM.lv(s, 'c_autoP')}/${s.floors}`;
     function step() {
         const now = Date.now();
         let dt = (now - lastTick) / 1000;
@@ -1090,7 +1307,7 @@
         announce();
         if (s.seen > lastSeenSaved) {
             lastSeenSaved = s.seen;
-            if (s.layers[s.seen].count === 0) showLayerIntro();
+            if (s.layers[s.seen].count === 0) showLayerIntro(s.seen);
         }
         if (autoSig() !== lastAutoSig) syncSwitches();
     }
@@ -1105,6 +1322,8 @@
         applyIcons();
         buildNums();
         buildCalc();
+        buildSplit();
+        buildTower();
         buildBar();
         buildAch();
         buildBars();
