@@ -122,7 +122,8 @@ button, .btn, .up, .pb, .tab, .switch { touch-action: manipulation; }
     border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
 }
 .btn:hover:not(:disabled) { border-color: var(--accent); }
-.btn:disabled { opacity: .45; cursor: default; }
+.btn:disabled, .btn.cant { opacity: 1; cursor: default; background: var(--panel2); border-color: transparent; color: var(--muted); }
+.btn:disabled .ic, .btn.cant .ic { opacity: .6; }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .btn-danger { color: var(--danger); border-color: var(--danger); }
 .btn-small { padding: 5px 10px; font-size: 13px; }
@@ -154,6 +155,13 @@ button, .btn, .up, .pb, .tab, .switch { touch-action: manipulation; }
 .buy1 .b-top { font-size: 12px; color: var(--muted); font-weight: 600; }
 .buy1 .b-cost { font-weight: 700; }
 .buymax { padding: 8px 10px; }
+/* 押せる育てるボタンは数の色で塗る */
+.buy1:not(.cant) { background: var(--fc); border-color: var(--fc); color: var(--bg); box-shadow: 0 2px 0 rgba(0, 0, 0, .18); }
+.buy1:not(.cant) .b-top { color: inherit; opacity: .85; }
+.buy1:not(.cant):hover { filter: brightness(1.08); border-color: var(--fc); }
+.buymax:not(.cant) { border: 2px solid var(--fc); color: var(--fc); padding: 7px 9px; }
+.buy1.cant .b-top, .buy1.cant .b-cost { color: var(--muted); }
+.f-open:not(.cant) { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .f-lock { display: none; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; grid-column: 2 / -1; }
 .factor.locked { opacity: .55; box-shadow: none; border-left-color: var(--line); background: transparent; border: 1px dashed var(--line); border-left-width: 4px; }
 .factor.locked .f-badge { background: var(--panel2); color: var(--muted); }
@@ -218,7 +226,10 @@ button, .btn, .up, .pb, .tab, .switch { touch-action: manipulation; }
 .up .up-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .up .up-lv { color: var(--muted); }
 .up .up-cost { font-weight: 700; }
-.up.cant { cursor: default; }
+.up:not(.cant):not(.maxed) { border: 2px solid var(--accent); padding: 9px 11px; box-shadow: var(--shadow); }
+.up:not(.cant):not(.maxed) .up-cost { background: var(--accent); color: var(--accent-text); padding: 1px 8px; border-radius: 999px; }
+.up.cant { cursor: default; background: var(--panel2); border-color: transparent; }
+.up.cant:not(.maxed) .up-name { color: var(--muted); }
 .up.cant .up-cost { color: var(--muted); }
 .up.maxed { background: var(--panel2); }
 .up.maxed .up-lv { color: var(--text); font-weight: 700; }
@@ -261,7 +272,10 @@ button.ctile:hover { border-color: var(--danger); }
 .cb-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .cb-own { font-size: 12px; color: var(--muted); }
 .cb-cost { font-weight: 700; font-size: 13px; }
-.cbuy.cant { cursor: default; }
+.cbuy:not(.cant) { border: 2px solid var(--accent); padding: 7px 9px; box-shadow: var(--shadow); }
+.cbuy:not(.cant) .cb-cost { color: var(--accent); }
+.cbuy.cant { cursor: default; background: var(--panel2); border-color: transparent; }
+.cbuy.cant .ctile { opacity: .5; }
 .cbuy.cant .cb-cost { color: var(--muted); }
 .cbuy.bump { animation: bump-up .4s ease-out; }
 

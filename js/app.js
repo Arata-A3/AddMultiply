@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.0';
+    const APP_VERSION = '2.1';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -575,8 +575,8 @@
         fxW[key] = Math.max(fxW[key] || 0, textW(t));
         return `<span class="num fw" style="min-width: ${fxW[key]}ch">${t}</span>`;
     }
-    // 長押ししている間は、そのボタンを押せない形にしない（離したことが分からなくなるため）
-    const setDis = (el, v) => { if (hold && hold.btn === el) v = false; if (el.disabled !== v) el.disabled = v; };
+    // 長押ししている間は、そのボタンを押せない形にしない（離したことが分からなくなるため）。見た目は cant で買えるかに合わせる
+    const setDis = (el, v) => { el.classList.toggle('cant', v); if (hold && hold.btn === el) v = false; if (el.disabled !== v) el.disabled = v; };
     let lastRender = 0;
     function render(force = false) {
         const now = performance.now();
