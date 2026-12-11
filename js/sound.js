@@ -49,7 +49,7 @@
     }
 
     const SOUNDS = {
-        // 因子を育てる。i: 因子の番号、combo: 長押しで続けて買った回数（音が少しずつ上がる）
+        // 掛ける数を育てる。i: 数の番号、combo: 長押しで続けて買った回数（音が少しずつ上がる）
         buy(i = 0, combo = 0) {
             if (!ready('buy', 45)) return;
             const f = semi(392, i * 2 + Math.min(combo, 14));

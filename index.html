@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>AddMultiply</title>
-<meta name="description" content="因子をそれぞれ育てて掛け合わせ、足し算から掛け算、累乗へと 4 段の転生で数を果てしなく大きくする放置ゲーム。">
+<meta name="description" content="掛ける数をそろえて育て、数のカードと + × で式を組む。考えるほど速く、数が果てしなく大きくなる放置ゲーム。">
 <meta name="theme-color" content="#14131c">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AddMultiply">
 <meta property="og:title" content="AddMultiply">
-<meta property="og:description" content="因子をそれぞれ育てて掛け合わせ、足し算から掛け算、累乗へと 4 段の転生で数を果てしなく大きくする放置ゲーム。">
+<meta property="og:description" content="掛ける数をそろえて育て、数のカードと + × で式を組む。考えるほど速く、数が果てしなく大きくなる放置ゲーム。">
 <meta property="og:url" content="https://arata-a3.github.io/AddMultiply/">
 <meta property="og:image" content="https://arata-a3.github.io/AddMultiply/og-image.png">
 <meta property="og:image:width" content="512">
@@ -20,7 +20,7 @@
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary">
 <script>try { const a = JSON.parse(localStorage.getItem('addmultiply_save') || '{}').appearance; if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a; } catch (e) { }</script>
-<link rel="stylesheet" href="css/style.css?v=1.7">
+<link rel="stylesheet" href="css/style.css?v=2.0">
 </head>
 <body>
 <div id="app">
@@ -38,40 +38,24 @@
   <div class="guide" id="guide" hidden><span class="guide-ic" data-icon="right"></span><span class="guide-text" id="guide-text"></span><span class="guide-bar"><span id="guide-fill"></span></span></div>
 
   <nav class="tabs" id="tabs" role="tablist">
-    <button type="button" class="tab" data-tab="factors" role="tab"><span data-icon="plus"></span><span>因子</span></button>
-    <button type="button" class="tab" data-tab="l1" role="tab"><span data-icon="shard"></span><span>かけら</span></button>
-    <button type="button" class="tab" data-tab="l2" role="tab"><span data-icon="crystal"></span><span>結晶</span></button>
-    <button type="button" class="tab" data-tab="l3" role="tab"><span data-icon="star"></span><span>星</span></button>
-    <button type="button" class="tab" data-tab="l4" role="tab"><span data-icon="galaxy"></span><span>銀河</span></button>
-    <button type="button" class="tab" data-tab="chal" role="tab"><span data-icon="flag"></span><span>チャレンジ</span></button>
+    <button type="button" class="tab" data-tab="bal" role="tab"><span data-icon="balance"></span><span>均衡</span></button>
+    <button type="button" class="tab" data-tab="calc" role="tab"><span data-icon="calc"></span><span>演算</span></button>
     <button type="button" class="tab" data-tab="ach" role="tab"><span data-icon="medal"></span><span>実績</span></button>
     <button type="button" class="tab" data-tab="graph" role="tab"><span data-icon="chart"></span><span>グラフ</span></button>
     <button type="button" class="tab" data-tab="settings" role="tab"><span data-icon="gear"></span><span>設定</span></button>
   </nav>
 
   <main id="panes">
-    <section class="pane" id="pane-factors">
+    <section class="pane" id="pane-bal">
       <div class="pane-head">
-        <p class="hint" id="factor-hint">因子は毎秒、足し算で増えていきます。育てるほど足す量が増えます。すべての因子を掛け合わせた数だけ、上の数が毎秒増えます。</p>
+        <p class="hint">掛ける数をすべて掛けた分だけ、上の数が毎秒増えます。育てる値段はどの数も同じで、育てるたびに上がります。今の値段は <b class="num" id="grow-cost"></b> です。</p>
         <div class="head-actions">
           <label class="switch" id="auto-buy-wrap" hidden><input type="checkbox" id="auto-buy"><span>自動で育てる</span></label>
-          <button type="button" class="btn" id="buy-all"><span data-icon="plus"></span>買えるだけ買う</button>
         </div>
       </div>
-      <div class="factor-list" id="factor-list"></div>
+      <div class="factor-list" id="num-list"></div>
     </section>
-    <section class="pane" id="pane-l1"></section>
-    <section class="pane" id="pane-l2"></section>
-    <section class="pane" id="pane-l3"></section>
-    <section class="pane" id="pane-l4"></section>
-    <section class="pane" id="pane-chal">
-      <div class="card">
-        <h2>チャレンジ</h2>
-        <p class="hint">縛りのある中で、数を目標まで大きくします。始めると数と因子が最初に戻りますが、かけら・結晶・星と強化はそのまま残ります。クリアすると、ずっと続くご褒美がもらえます。1 つのチャレンジは 5 回までクリアでき、回ごとに目標が上がり、ご褒美が重なります。</p>
-        <p class="hint">チャレンジの間は、自動でかけらなどに変わりません。自分で変えると、チャレンジは終わります。</p>
-      </div>
-      <div class="chal-list" id="chal-list"></div>
-    </section>
+    <section class="pane" id="pane-calc"></section>
     <section class="pane" id="pane-graph">
       <div class="card">
         <div class="g-head">
@@ -85,8 +69,8 @@
         <p class="hint" id="g-note"></p>
       </div>
       <div class="card">
-        <h2>因子の大きさ</h2>
-        <p class="hint">棒の長さは桁の数です。いちばん大きい因子を端までとして比べます。</p>
+        <h2>掛ける数の大きさ</h2>
+        <p class="hint">いちばん大きい数を端までとして比べます。</p>
         <div class="g-bars" id="g-bars"></div>
       </div>
     </section>
@@ -144,7 +128,7 @@
     </section>
   </main>
 
-  <footer class="foot"><button type="button" class="version" id="version">v1.7</button></footer>
+  <footer class="foot"><button type="button" class="version" id="version">v2.0</button></footer>
 </div>
 
 <dialog class="dlg" id="dlg-confirm">
@@ -167,12 +151,6 @@
   </div>
 </dialog>
 
-<dialog class="dlg" id="dlg-goal">
-  <div class="goal-mark" data-icon="galaxy"></div>
-  <h2>数が 1e1000000 に届きました</h2>
-  <p id="goal-body"></p>
-  <div class="btn-row end"><button type="button" class="btn btn-primary" id="goal-close">続ける</button></div>
-</dialog>
 
 <dialog class="dlg" id="dlg-layer">
   <h2 id="layer-title"></h2>
@@ -194,11 +172,11 @@
 
 <div class="toast" id="toast" popover="manual"></div>
 
-<script src="lib/break_infinity.min.js?v=1.7"></script>
-<script src="js/game.js?v=1.7"></script>
-<script src="js/save-store.js?v=1.7"></script>
-<script src="js/version-history.js?v=1.7"></script>
-<script src="js/sound.js?v=1.7"></script>
-<script src="js/app.js?v=1.7"></script>
+<script src="lib/break_infinity.min.js?v=2.0"></script>
+<script src="js/game.js?v=2.0"></script>
+<script src="js/save-store.js?v=2.0"></script>
+<script src="js/version-history.js?v=2.0"></script>
+<script src="js/sound.js?v=2.0"></script>
+<script src="js/app.js?v=2.0"></script>
 </body>
 </html>

@@ -89,85 +89,98 @@ const vj = JSON.parse(readFileSync(join(ROOT, 'version.json'), 'utf8'));
 check('version.json と APP_VERSION が同じ', vj.version === appVer && vj.history[0].version === appVer);
 const swCache = /CACHE = '([^']+)'/.exec(readFileSync(join(ROOT, 'sw.js'), 'utf8'))[1];
 check('sw.js の保存名が版と同じ', swCache === 'addmultiply-v' + appVer, swCache);
-check('はじめは掛け算のタブが出ていない', await ev(`document.querySelector('[data-tab=l1]').hidden`));
-check('案内が出る', /因子 B/.test(await ev(`document.getElementById('guide-text').textContent`)));
-// 数が 1e10 に届くと、かけらの説明が開く
-await ev(`__am.s.n = AM.D('2e10'); __am.step()`);
+check('はじめは演算のタブが出ていない', await ev(`document.querySelector('[data-tab=calc]').hidden`));
+check('案内が出る', (await ev(`document.getElementById('guide-text').textContent`)).length > 5);
+// 数が 1e9 に届くと、演算の説明が開く
+await ev(`__am.s.n = AM.D('2e9'); __am.step()`);
 await sleep(300);
-check('段が開いたら説明を出す', await ev(`document.getElementById('dlg-layer').open && /かけら/.test(document.getElementById('layer-title').textContent)`));
+check('段が開いたら説明を出す', await ev(`document.getElementById('dlg-layer').open && /演算/.test(document.getElementById('layer-title').textContent)`));
 await sleep(450);
 await shot('390x844-layer');
 await click('#layer-close');
 check('説明を閉じられる', !(await ev(`document.getElementById('dlg-layer').open`)));
-check('案内がリセットを勧める', /かけらに変える/.test(await ev(`document.getElementById('guide-text').textContent`)));
+check('案内が演算に進むのを勧める', /演算に進む/.test(await ev(`document.getElementById('guide-text').textContent`)));
 await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.render(true)`);
 
-// 2. 因子を買って数が増える
-console.log('遊ぶ');
+// 2. 均衡: 掛ける数を育てる
+console.log('均衡');
 await ev(`__am.s.n = AM.D(1000); __am.render(true)`);
-const lv0 = await ev(`__am.s.factors[1].L`);
-await click('#factor-list .factor:nth-of-type(3) .buy1');
-check('因子 B を押して買える', (await ev(`__am.s.factors[1].L`)) === lv0 + 1);
+const b0 = await ev(`__am.s.nums[1].b`);
+await click('#num-list .factor:nth-of-type(3) .buy1');
+check('B を押して育てられる', (await ev(`__am.s.nums[1].b`)) === b0 + 1 && (await ev(`__am.s.nums[1].v.toNumber()`)) === 2);
 await sleep(150);
 await shot('390x844-float');
-check('買うと伸びた分が浮かぶ', /\/秒/.test(await ev(`[...document.querySelectorAll('.float')].map(e => e.textContent).join(' ')`)));
+check('育てると伸びた分が浮かぶ', /毎秒 ×/.test(await ev(`[...document.querySelectorAll('.float')].map(e => e.textContent).join(' ')`)));
+check('育てる値段はどの数も同じで、育てるたびに上がる', await ev(`(() => { const s = AM.makeDefault(); s.n = AM.D(1e6); const c0 = AM.growCost(s); AM.grow(s, 0); const c1 = AM.growCost(s); AM.grow(s, 1); return c1.gt(c0) && AM.growCost(s).gt(c1); })()`));
+check('買えるだけ育てるは 1 回ずつと同じ結果', await ev(`(() => { const a = AM.makeDefault(), b = AM.makeDefault(); a.n = AM.D(1e7); b.n = AM.D(1e7); const k = AM.growMax(a, 0); let m = 0; while (AM.grow(b, 0)) m++; return k === m && a.nums[0].v.eq(b.nums[0].v) && Math.abs(a.n.toNumber() - b.n.toNumber()) < 1e-3 * 1e7; })()`));
+check('小さい数を育てるほうが伸びが大きいと出る', await ev(`(() => { const s = AM.makeDefault(); s.nums[0].v = AM.D(5); return AM.growRatio(s, 1).gt(AM.growRatio(s, 0)); })()`));
 // 押し続けると続けて買える。離したあとの click で余分に買わない
-await ev(`__am.s.n = AM.D('5e9'); __am.render(true)`);
+await ev(`__am.s.n = AM.D('5e8'); __am.render(true)`);
 {
-    const p = await ev(`(() => { const r = document.querySelector('#factor-list .factor:nth-of-type(3) .buy1').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-    const l1 = await ev(`__am.s.factors[1].L`);
+    const p = await ev(`(() => { const r = document.querySelector('#num-list .factor:nth-of-type(3) .buy1').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const l1 = await ev(`__am.s.nums[1].b`);
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p[0], y: p[1], button: 'left', buttons: 1, clickCount: 1 });
     await sleep(1200);
-    const mid = await ev(`__am.s.factors[1].L`);
+    const mid = await ev(`__am.s.nums[1].b`);
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p[0], y: p[1], button: 'left', buttons: 0, clickCount: 1 });
     await sleep(300);
-    const l2 = await ev(`__am.s.factors[1].L`);
+    const l2 = await ev(`__am.s.nums[1].b`);
     check('押し続けると続けて買える', mid - l1 >= 5, `${l1} -> ${mid}`);
     check('離すと止まり、余分に買わない', l2 === mid, `${mid} -> ${l2}`);
     await sleep(400);
-    check('止まったあとも続けて買わない', (await ev(`__am.s.factors[1].L`)) === l2);
+    check('止まったあとも続けて買わない', (await ev(`__am.s.nums[1].b`)) === l2);
 }
-await click('#buy-all');
+await ev(`__am.s.n = AM.D(500); __am.render(true)`);
+await click('#num-list .factor:nth-of-type(5) .f-open');
+check('C を使えるようにできる', (await ev(`__am.s.open`)) === 3);
+check('C で実績が手に入る', await ev(`__am.step(), !!__am.s.ach.k3`));
+await shot('390x844-bal');
 const n1 = await ev(`__am.s.n.toNumber()`);
 await sleep(2200);
 check('時間とともに数が増える', (await ev(`__am.s.n.toNumber()`)) > n1);
 
-// 実績とチャレンジ
-console.log('実績とチャレンジ');
-check('因子 B で実績が手に入る', await ev(`!!__am.s.ach.f_b`));
-check('実績のタブが出る', !(await ev(`document.querySelector('[data-tab=ach]').hidden`)));
-check('はじめはチャレンジのタブが出ていない', await ev(`document.querySelector('[data-tab=chal]').hidden`));
-await ev(`__am.s.layers[2].count = 1; __am.s.seen = 2; __am.render(true)`);
-check('結晶を手に入れるとチャレンジが開く', !(await ev(`document.querySelector('[data-tab=chal]').hidden`)));
-await ev(`__am.switchTab('chal')`);
-await click('#chal-list .chal:nth-of-type(1) .chal-btn');
+// 演算
+console.log('演算');
+await ev(`document.querySelectorAll('dialog[open]').forEach(d => d.close()); __am.s.n = AM.D('1e12'); __am.s.seen = 1; __am.render(true)`);
+await click('#prestige-bar .pb');
 await sleep(450);
 await click('#confirm-yes');
-await sleep(100);
-check('チャレンジを始める', await ev(`__am.s.chal === 1 && AM.factorCount(__am.s) === 4 && __am.s.n.lt(10)`));
-check('チャレンジの途中は案内に出る', /チャレンジ「因子は 4 つだけ」/.test(await ev(`document.getElementById('guide-text').textContent`)));
-await shot('390x844-chal');
-await ev(`__am.s.n = AM.D('1e41'); __am.step(); __am.render(true)`);
-check('目標に届くとクリア', await ev(`__am.s.chal === 0 && __am.s.chalDone[1] === 1`));
-check('クリアを知らせる', /チャレンジ「因子は 4 つだけ」をクリア/.test(await ev(`document.getElementById('toast').textContent`)));
-check('ご褒美が効く', (await ev(`AM.addRateMul(__am.s).toNumber()`)) === 4);
-check('次の目標が上がる', /1\.00e80/.test(await ev(`document.querySelector('#chal-list .chal .chal-goal').textContent`)));
+await sleep(200);
+check('演算に進むと点が手に入り、数が戻る', await ev(`__am.s.layers[1].amt.gte(2) && __am.s.n.lt(10) && __am.s.nums[1].v.eq(1)`));
+check('演算のタブが開く', await ev(`!document.getElementById('pane-calc').hidden`));
+check('はじめの式は 1 × 1', (await ev(`AM.exprValue(__am.s)`)) === 1);
+await click('#expr .op');
+check('記号を押すと + になり答えが変わる', (await ev(`__am.s.expr.ops[0] === '+' && AM.exprValue(__am.s)`)) === 2);
+await ev(`__am.s.layers[1].amt = AM.D(100); __am.render(true)`);
+await click('#cshop .cbuy:nth-of-type(3)');
+check('点でカードを買える', await ev(`__am.s.cards[3] === 1 && __am.s.layers[1].amt.lt(100)`));
+await click('#hand .hcard');
+check('手元のカードを式に置ける', await ev(`__am.s.expr.cards.length === 3 && AM.exprValue(__am.s) === 6`));
+await ev(`__am.step()`);
+check('+ と × で 6 にすると実績', await ev(`!!__am.s.ach.add`));
+await shot('390x844-calc');
+await click('#expr .ctile[data-rm="2"]');
+check('式のカードを押すと外せる', await ev(`__am.s.expr.cards.length === 2`));
+check('式の枠より多くは置けない', await ev(`(() => { const s = AM.makeDefault(); s.seen = 1; s.cards = { 2: 9 }; s.expr = { cards: [], ops: [] }; let n = 0; while (AM.placeCard(s, 2)) n++; return n === s.slots; })()`));
+check('いちばん大きい並べ方', await ev(`AM.bestExpr([3, 1, 2, 1]).value === 12`));
+check('式の答えが生産に掛かる', await ev(`(() => { const s = AM.makeDefault(); s.seen = 1; s.cards = { 3: 2 }; s.expr = { cards: [3, 3], ops: ['×'] }; return Math.abs(AM.logProduction(s) - Math.log10(9)) < 1e-9; })()`));
+check('前の作りのセーブからは、はじめから', await ev(`(() => { const s = AM.fromSave({ saveVersion: 1, n: '1e50', ach: { n6: 1, f_b: 1 }, sound: false, notation: 'suffix' }); return s.n.eq(5) && s.ach.n6 === 1 && !s.ach.f_b && s.sound === false && s.notation === 'suffix'; })()`));
 await ev(`__am.switchTab('ach')`);
 await sleep(100);
 await shot('390x844-ach');
 check('実績の一覧に手に入れたものが出る', (await ev(`document.querySelectorAll('#ach-list .ach.got').length`)) >= 2);
-await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.s.n = AM.D(1000); __am.switchTab('factors')`);
+await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.s.n = AM.D(1000); __am.switchTab('bal')`);
 
 // グラフ
 console.log('グラフ');
 // 記録が増えても上限を超えず、間引いて間隔を広げる
-check('数を記録する', await ev(`(() => { const s = AM.makeDefault(); s.up.m_auto = 1; for (let i = 0; i < 3000; i++) { s.n = AM.D(10).pow(i / 10); AM.tick(s, 1); } return s.hist.pts.length <= AM.HIST_MAX && s.hist.pts.length > 100 && s.hist.iv > 2; })()`));
-check('かけらに変えると印と落ちた点が付く', await ev(`(() => { const s = AM.makeDefault(); s.playTime = 50; s.n = AM.D('1e12'); AM.prestige(s, 1); const p = s.hist.pts; return s.hist.ev.length === 1 && s.hist.ev[0][1] === 1 && p[p.length - 2][1] === 12 && p[p.length - 1][1] === 0; })()`));
+check('数を記録する', await ev(`(() => { const s = AM.makeDefault(); s.up.c_auto = 1; for (let i = 0; i < 3000; i++) { s.n = AM.D(10).pow(i / 10); AM.tick(s, 1); } return s.hist.pts.length <= AM.HIST_MAX && s.hist.pts.length > 100 && s.hist.iv > 2; })()`));
+check('演算に進むと印と落ちた点が付く', await ev(`(() => { const s = AM.makeDefault(); s.playTime = 50; s.n = AM.D('1e12'); AM.prestige(s, 1); const p = s.hist.pts; return s.hist.ev.length === 1 && s.hist.ev[0][1] === 1 && p[p.length - 2][1] === 12 && Math.abs(p[p.length - 1][1] - Math.log10(5)) < 0.01; })()`));
 check('記録が保存から戻る', await ev(`(() => { const s = AM.makeDefault(); s.hist.pts = [[1, 2], [3, 4]]; s.hist.ev = [[2, 1], [2, 9]]; const t = AM.fromSave(JSON.parse(JSON.stringify(s))); return t.hist.pts.length === 2 && t.hist.ev.length === 1; })()`));
 check('グラフのタブが出る', !(await ev(`document.querySelector('[data-tab=graph]').hidden`)));
-await ev(`(() => { const s = __am.s; s.seen = 2; s.playTime = 1800; s.hist.pts = []; s.hist.ev = [];
-  for (let t = 0; t <= 1800; t += 10) { const r = t % 300; s.hist.pts.push([t, Math.round(r * 0.08 * (1 + t / 900) * 1000) / 1000]); if (r === 290) s.hist.ev.push([t + 5, t === 890 ? 2 : 1]); }
-  s.n = AM.D('1e40'); s.factors.forEach((f, i) => { f.v = AM.D(10).pow(3 + i * 4); }); s.up.m_unlock = 2; })()`);
+await ev(`(() => { const s = __am.s; s.seen = 1; s.playTime = 1800; s.hist.pts = []; s.hist.ev = [];
+  for (let t = 0; t <= 1800; t += 10) { const r = t % 300; s.hist.pts.push([t, Math.round(r * 0.08 * (1 + t / 900) * 1000) / 1000]); if (r === 290) s.hist.ev.push([t + 5, 1]); }
+  s.n = AM.D('1e40'); s.open = 6; s.nums.forEach((x, i) => { x.v = AM.D(10 * (i + 1)); }); })()`);
 for (let i = 0; i < 4; i++) await ev(`__am.s.playTime += 1.2; __am.step()`);
 await ev(`__am.render(true)`);
 await sleep(600);
@@ -178,9 +191,9 @@ await click('#seg-range [data-v=all]');
 await sleep(100);
 check('折れ線を描く', await ev(`document.querySelectorAll('#g-line svg path').length === 1`));
 check('上の段に変えた印を描く', (await ev(`document.querySelectorAll('#g-line .g-mark').length`)) >= 5);
-check('凡例に数と段が出る', (await ev(`document.querySelectorAll('#g-legend .lg').length`)) === 3);
-check('因子の棒が因子の数だけ出る', (await ev(`[...document.querySelectorAll('#g-bars .gb')].filter(e => !e.hidden).length`)) === 6);
-check('棒の長さが桁の数に比例する', await ev(`(() => { const f = [...document.querySelectorAll('#g-bars .gb-fill')]; return f[5].offsetWidth > f[0].offsetWidth * 4; })()`));
+check('凡例に数と段が出る', (await ev(`document.querySelectorAll('#g-legend .lg').length`)) === 2);
+check('掛ける数の棒が数の個数だけ出る', (await ev(`[...document.querySelectorAll('#g-bars .gb')].filter(e => !e.hidden).length`)) === 6);
+check('棒の長さが数に比例する', await ev(`(() => { const f = [...document.querySelectorAll('#g-bars .gb-fill')]; return f[5].offsetWidth > f[0].offsetWidth * 4; })()`));
 const gp = await ev(`(() => { const r = document.querySelector('#g-line svg').getBoundingClientRect(); return [r.x + r.width * 0.5, r.y + r.height * 0.4]; })()`);
 await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: gp[0], y: gp[1] });
 await sleep(80);
@@ -201,11 +214,11 @@ await ev(`__am.render(true); __am.switchTab('graph')`);
 await sleep(150);
 await shot('1366x768-graph');
 await size(390, 844);
-await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.s.n = AM.D(1000); __am.switchTab('factors')`);
+await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.s.n = AM.D(1000); __am.switchTab('bal')`);
 
 // 3. 保存して開き直す
 console.log('セーブ');
-await ev(`__am.s.n = AM.D('1e5'); __am.saveGame()`);
+await ev(`__am.s.n = AM.D('1e5'); __am.s.nums[0].v = AM.D(100); __am.s.nums[1].v = AM.D(100); __am.saveGame()`);
 await blank(); await open();
 const nr = await ev(`__am.s.n.toNumber()`);
 check('開き直しても数が残る', nr >= 1e5 && nr < 1e7, String(nr));
@@ -268,40 +281,46 @@ await sleep(1500);
 check('すべて消すと最初から', (await ev(`__am.s.n.toNumber()`)) < 100);
 check('予備も消える', (await ev(`Object.keys(localStorage).filter(k => k.startsWith('addmultiply_save') && /1e42/.test(localStorage.getItem(k))).length`)) === 0);
 
-// 4. 先まで進んだ状態: 4 段すべて、目標の先
+
+// 4. 先まで進んだ状態
 console.log('先まで進む');
 const AM = createRequire(import.meta.url)(join(ROOT, 'js/game.js'));
 const late = AM.makeDefault();
-for (let i = 0; i < 8; i++) late.factors[i].L = 50 + i;
-for (let k = 1; k <= 4; k++) { late.layers[k].amt = AM.D('1e' + (40 - k * 8)); late.layers[k].total = late.layers[k].amt; late.layers[k].count = 5; }
-for (const id of Object.keys(AM.UP)) late.up[id] = AM.UP[id].max === 1 ? 1 : 20;
-late.seen = 4; late.n = AM.D('1e5000'); late.bestLog = 5000;
+late.open = 8;
+for (let i = 0; i < 8; i++) { late.nums[i].v = AM.D('1e6').mul(i + 1); late.nums[i].b = 5000; }
+late.layers[1].amt = AM.D('1e20'); late.layers[1].total = late.layers[1].amt; late.layers[1].count = 50;
+for (const id of Object.keys(AM.UP)) late.up[id] = AM.UP[id].max === 1 ? 1 : Math.min(20, AM.UP[id].max);
+late.cards = { 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 9: 4 };
+late.slots = AM.SLOT_MAX;
+{ const all = []; for (const [v, c] of Object.entries(late.cards)) for (let i = 0; i < c; i++) all.push(Number(v)); const b = AM.bestExpr(all.sort((a, b) => b - a).slice(0, AM.SLOT_MAX)); late.expr = { cards: b.cards, ops: b.ops }; }
+late.seen = 1; late.n = AM.D('1e5000'); late.bestLog = 5000;
 const lateJson = JSON.stringify(late);
 await blank();
 await pre(`if (!sessionStorage.getItem('late')) { sessionStorage.setItem('late', '1'); localStorage.setItem('addmultiply_save', ${JSON.stringify(lateJson)}); }`);
 await open(URL0, 1500);
 await pre(null);
 errors.length = 0;
-for (const t of ['factors', 'l1', 'l2', 'l3', 'l4', 'settings']) { await ev(`__am.switchTab('${t}'); __am.render(true)`); await sleep(100); }
+for (const t of ['bal', 'calc', 'ach', 'graph', 'settings']) { await ev(`__am.switchTab('${t}'); __am.render(true)`); await sleep(100); }
 await ev(`AM.catchUp(__am.s, 86400 * 30); __am.render(true)`);
 const txt = await ev(`document.body.innerText`);
 check('NaN や Infinity が出ない', !/NaN|Infinity|undefined/.test(txt));
 check('先の状態でもエラーが出ない', errors.length === 0, errors.join(' | '));
-// 画面の文に絵文字と括弧がない。式の括弧は数式なので除く
+// 画面の文に絵文字と括弧がない
 const all = await ev(`(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { if (!w.currentNode.parentElement.closest('#formula, script')) out.push(w.currentNode.textContent); } document.querySelectorAll('[aria-label],[title],[placeholder]').forEach(e => out.push(e.getAttribute('aria-label') || '', e.getAttribute('title') || '', e.getAttribute('placeholder') || '')); return out.join(' '); })()`);
 check('絵文字がない', !/\p{Extended_Pictographic}/u.test(all.replace(/[©®™↔←↑→↓]/g, '')));
 check('括弧がない', !/[（(]/.test(all), (all.match(/.{0,15}[（(].{0,15}/) || [''])[0]);
+check('画面の文に前の言葉が残っていない', !/因子|かけら|結晶|銀河/.test(all + readFileSync(join(ROOT, 'js/game.js'), 'utf8').replace(/\/\/.*$/gm, '')), (all.match(/.{0,10}(因子|かけら|結晶|銀河).{0,10}/) || [''])[0]);
 // 数の桁が増えても枠が動かない
-await ev(`__am.switchTab('factors')`);
+await ev(`__am.switchTab('bal')`);
 const w = [];
 for (const v of ['1', '123456', '1.23e15', '1.23e123456']) { await ev(`__am.s.n = AM.D('${v}'); __am.render(true)`); w.push(await ev(`document.getElementById('n-val').offsetWidth`)); }
 check('数の枠の幅が変わらない', new Set(w).size === 1, w.join(','));
 
-// 桁が行ったり来たりしても、式や因子の並びが動かない
-await ev(`Object.keys(__am.s.auto).forEach(k => __am.s.auto[k] = false); __am.switchTab('factors')`);
+// 桁が行ったり来たりしても、式や掛ける数の並びが動かない
+await ev(`Object.keys(__am.s.auto).forEach(k => __am.s.auto[k] = false); __am.switchTab('bal')`);
 const pos = [];
-for (const v of ['9.5', '12', '9.5', '1234', '9.5', '1234']) {
-    await ev(`__am.s.factors[0].v = AM.D('${v}'); __am.s.factors[0].L = Number('${v}') > 100 ? 1234 : 9; __am.render(true)`);
+for (const v of ['9', '12', '9', '1234', '9', '1234']) {
+    await ev(`__am.s.nums[0].v = AM.D('${v}'); __am.s.nums[0].b = Number('${v}') > 100 ? 1234 : 9; __am.render(true)`);
     pos.push(await ev(`JSON.stringify([...document.querySelectorAll('#formula .fx-total, #formula .fx-f:nth-of-type(2), .factor .f-lv, .factor .buy1')].slice(0, 6).map(e => Math.round(e.getBoundingClientRect().x)))`));
 }
 check('桁が戻っても並びが動かない', pos[3] === pos[4] && pos[4] === pos[5], pos.join(' / '));
@@ -310,7 +329,7 @@ check('桁が戻っても並びが動かない', pos[3] === pos[4] && pos[4] ===
 console.log('画面の写真');
 for (const [name, ww, hh] of [['390x844', 390, 844], ['360x640', 360, 640], ['844x390', 844, 390], ['1366x768', 1366, 768]]) {
     await size(ww, hh);
-    for (const t of ['factors', 'l2']) {
+    for (const t of ['bal', 'calc']) {
         await ev(`__am.s.n = AM.D('1.23e4567'); __am.switchTab('${t}'); __am.render(true); document.getElementById('panes').scrollTop = 0`);
         await sleep(150);
         const over = await ev(`document.documentElement.scrollWidth > innerWidth`);
@@ -326,3 +345,4 @@ await shot('390x844-start');
 console.log(`\n${pass} ok / ${fail} NG`);
 ws.close(); chrome.kill(); server.close();
 process.exit(fail ? 1 : 0);
+
