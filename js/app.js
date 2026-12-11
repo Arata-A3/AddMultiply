@@ -1,8 +1,8 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '1.7';
-    const { D, LAYERS, UPGRADES, FACTOR_NAMES, FACTOR_COUNT } = AM;
+    const APP_VERSION = '2.0';
+    const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -29,6 +29,8 @@
         right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
         flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
         chart: '<path d="M4 4v16h16"/><path d="M7.5 15l4-4.5 3 3L20 7"/>',
+        balance: '<path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',
+        calc: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8.5h3.5M9.75 6.75v3.5M13.5 8.5H17M8.5 14.5l2.5 2.5M11 14.5l-2.5 2.5M13.5 15.75H17"/>',
         medal: '<circle cx="12" cy="15" r="6"/><path d="M8.5 10.2L6 3h4l2 5 2-5h4l-2.5 7.2"/><path d="M12 12.5v5"/>',
     };
     function icon(name) {
@@ -37,7 +39,6 @@
     function applyIcons(rootEl = document) {
         rootEl.querySelectorAll('[data-icon]').forEach((el) => { if (!el.firstChild) el.innerHTML = icon(el.dataset.icon); });
     }
-    const LAYER_ICON = [null, 'shard', 'crystal', 'star', 'galaxy'];
 
     // ---- 数の表し方 ----
     const SUFFIX = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
@@ -118,7 +119,7 @@
     function serialize() {
         s.lastSeen = Date.now();
         s.appVersion = APP_VERSION;
-        return JSON.stringify(s, (k, v) => (k === 'newAch' || k === 'newChal' ? undefined : v));
+        return JSON.stringify(s, (k, v) => (k === 'newAch' || k === 'migrated' ? undefined : v));
     }
     function saveGame(showNotify = false) {
         if (resetting || !s) return;
@@ -137,12 +138,14 @@
         return r.data;
     }
 
+
     // ---- 画面を組み立てる ----
-    const factorRows = [];
-    function buildFactors() {
-        const list = $('factor-list');
+    // 均衡: 掛ける数の行
+    const numRows = [];
+    function buildNums() {
+        const list = $('num-list');
         list.innerHTML = '';
-        for (let i = 0; i < FACTOR_COUNT; i++) {
+        for (let i = 0; i < NUM_COUNT; i++) {
             if (i > 0) {
                 const x = document.createElement('div');
                 x.className = 'times-sep';
@@ -154,133 +157,171 @@
             row.className = 'factor';
             row.style.setProperty('--fc', `var(--f${i})`);
             row.innerHTML = `
-              <div class="f-badge">${FACTOR_NAMES[i]}</div>
+              <div class="f-badge">${NUM_NAMES[i]}</div>
               <div class="f-main">
                 <div class="f-val num"></div>
-                <div class="f-grow"><span class="f-add num"></span><span class="f-mul num"></span></div>
+                <div class="f-grow"><span class="f-mul num"></span></div>
               </div>
-              <div class="f-lv"><small>Lv</small><span class="num"></span></div>
+              <div class="f-lv"><small>育てた</small><span class="num"></span></div>
               <div class="f-buy">
                 <button type="button" class="btn buy1"><span class="b-top">育てる</span><span class="b-cost num"></span></button>
-                <button type="button" class="btn buymax" aria-label="買えるだけ">${icon('max')}</button>
+                <button type="button" class="btn buymax" aria-label="買えるだけ育てる">${icon('max')}</button>
               </div>
-              <div class="f-lock">${icon('lock')}<span></span></div>`;
+              <div class="f-lock">${icon('lock')}<span></span><button type="button" class="btn btn-small f-open"></button></div>`;
             const b1 = row.querySelector('.buy1'), bm = row.querySelector('.buymax');
             holdable(b1, (combo) => {
-                const before = AM.addRate(s, i);
-                if (!AM.buyFactor(s, i)) return;
+                const before = totalRate();
+                if (!AM.grow(s, i)) return;
                 Sound.buy(i, combo);
                 flash(row, 'bump');
-                if (canFloat(b1)) floatText(b1, `+${fmt(AM.addRate(s, i).sub(before).mul(AM.speed(s)), 1)}/秒`);
+                if (!b1._fb) b1._fb = before;
+                if (canFloat(b1)) { floatText(b1, `毎秒 ×${ratioText(totalRate().div(b1._fb))}`); b1._fb = null; }
                 render(true);
             });
             bm.addEventListener('click', () => {
-                const n = AM.buyFactorMax(s, i);
+                const before = totalRate();
+                const n = AM.growMax(s, i);
                 if (!n) return;
                 Sound.buyMax(i);
                 flash(row, 'bump');
-                if (canFloat(bm)) floatText(bm, `Lv +${n}`);
+                if (canFloat(bm)) floatText(bm, `毎秒 ×${ratioText(totalRate().div(before))}`);
+                render(true);
+            });
+            const ob = row.querySelector('.f-open');
+            ob.addEventListener('click', () => {
+                if (!AM.openNext(s)) return;
+                Sound.up(0);
+                flash(row, 'bump');
                 render(true);
             });
             list.appendChild(row);
-            factorRows.push({
+            numRows.push({
                 row, sep: list.querySelector(`.times-sep[data-i="${i}"]`),
-                val: row.querySelector('.f-val'), add: row.querySelector('.f-add'), mul: row.querySelector('.f-mul'),
-                lv: row.querySelector('.f-lv .num'), cost: row.querySelector('.b-cost'), top: row.querySelector('.b-top'),
-                b1: row.querySelector('.buy1'), bm: row.querySelector('.buymax'), lock: row.querySelector('.f-lock span'),
+                val: row.querySelector('.f-val'), mul: row.querySelector('.f-mul'),
+                lv: row.querySelector('.f-lv .num'), cost: row.querySelector('.b-cost'),
+                b1, bm, lock: row.querySelector('.f-lock span'), ob,
             });
         }
         const total = document.createElement('div');
         total.className = 'factor-total';
-        total.innerHTML = '<span class="eq">=</span><span>毎秒の生産</span><span class="num" id="total-rate"></span>';
+        total.innerHTML = '<span class="eq">=</span><span>掛けた数</span><span class="num" id="total-prod"></span>';
         list.appendChild(total);
     }
 
-    const RESET_TEXT = [
-        null,
-        '変えると、数と因子が最初に戻ります。',
-        '変えると、数・因子・かけらと、かけらで買った強化が最初に戻ります。',
-        '変えると、数・因子・かけら・結晶と、それで買った強化が最初に戻ります。',
-        '変えると、数・因子・かけら・結晶・星と、それで買った強化が最初に戻ります。',
-    ];
-    const LAYER_INTRO = [
-        null,
-        '大きくした数を、かけらに変えられます。かけらで因子の育ち方を強くすると、次は前より速く数が大きくなります。',
-        'かけらを集めた先で、結晶に変えられます。結晶で、因子を掛けた数を何乗するかを大きくできます。',
-        '結晶を集めた先で、星に変えられます。星で、何乗するかをさらに大きくし、すべてが進む速さを上げられます。',
-        '最後の段です。銀河で、かけら・結晶・星の手に入る数を増やします。数を 1e1000000 まで届かせましょう。',
-    ];
-    const AUTO_KEY = [null, 'l1', 'l2', 'l3'];
-    const AUTO_UP = [null, 'p_auto', 'h_auto', 'x_auto'];
-    const layerUi = [];
-    function buildLayers() {
-        for (let k = 1; k <= 4; k++) {
-            const L = LAYERS[k];
-            const pane = $(`pane-l${k}`);
-            pane.innerHTML = `
-              <div class="card layer-head" style="--lc: var(--l${k})">
-                <div class="lh-top">
-                  <div class="lh-cur"><span class="lh-ic">${icon(LAYER_ICON[k])}</span><div><div class="label">${esc(L.cur)}</div><div class="value num lh-amt"></div></div></div>
-                  <button type="button" class="btn btn-prestige" data-k="${k}"><span class="p-name">${esc(L.name)}に変える</span><span class="p-gain num"></span></button>
-                </div>
-                <p class="hint">${esc(LAYER_INTRO[k])}</p>
-                <p class="hint lh-reset">${esc(RESET_TEXT[k])}</p>
-                <dl class="lh-stats">
-                  <div><dt>変えた回数</dt><dd class="num lh-count"></dd></div>
-                  <div><dt>これまでの合計</dt><dd class="num lh-total"></dd></div>
-                  <div class="lh-passive-wrap"><dt class="lh-passive-name"></dt><dd class="num lh-passive"></dd></div>
-                </dl>
-                <div class="lh-autos"></div>
-              </div>
-              <div class="shop-head"><h2>${esc(L.cur)}で強くする</h2><button type="button" class="btn btn-small shop-max">${icon('max')}買えるだけ</button></div>
-              <div class="shop"></div>`;
-            const shop = pane.querySelector('.shop');
-            const cards = UPGRADES.filter((u) => u.layer === k).map((u) => {
-                const b = document.createElement('button');
-                b.type = 'button';
-                b.className = 'up';
-                b.innerHTML = `<span class="up-name"></span><span class="up-desc"></span><span class="up-foot"><span class="up-lv num"></span><span class="up-cost num"></span></span>`;
-                holdable(b, (combo) => {
-                    const before = totalRate();
-                    if (!AM.buyUp(s, u.id)) return;
-                    Sound.up(combo);
-                    flash(b, 'bump');
-                    // 続けて買っている間は、まとめて伸びた分を出す
-                    if (!b._fb) b._fb = before;
-                    if (canFloat(b)) {
-                        const r = b._fb.gt(0) ? totalRate().div(b._fb) : D(1);
-                        b._fb = null;
-                        const lv = AM.lv(s, u.id);
-                        floatText(b, r.gte(1.005) ? `毎秒 ×${ratioText(r)}` : u.max === 1 ? '' : `Lv ${lv}`);
-                    }
-                    render(true);
-                });
-                shop.appendChild(b);
-                return { u, b, name: b.querySelector('.up-name'), desc: b.querySelector('.up-desc'), lv: b.querySelector('.up-lv'), cost: b.querySelector('.up-cost') };
+    // 演算
+    const RESET_TEXT = '演算に進むと、数と掛ける数が最初に戻ります。点・カード・式・強化はそのまま残ります。';
+    const CALC_INTRO = '点で数のカードを買い、カードと「+」「×」を並べて式を作ります。式は左から順に計算し、その答えが毎秒の生産に掛かります。';
+    let calcUi = null;
+    function buildCalc() {
+        const pane = $('pane-calc');
+        pane.innerHTML = `
+          <div class="card layer-head" style="--lc: var(--l1)">
+            <div class="lh-top">
+              <div class="lh-cur"><span class="lh-ic">${icon('calc')}</span><div><div class="label">点</div><div class="value num" id="pt-amt"></div></div></div>
+              <button type="button" class="btn btn-prestige" id="calc-go"><span class="p-name">演算に進む</span><span class="p-gain num"></span></button>
+            </div>
+            <p class="hint">${esc(RESET_TEXT)}</p>
+            <dl class="lh-stats">
+              <div><dt>進んだ回数</dt><dd class="num" id="calc-count"></dd></div>
+              <div><dt>これまでの点</dt><dd class="num" id="calc-total"></dd></div>
+            </dl>
+            <div class="lh-autos" id="calc-autos"></div>
+          </div>
+          <div class="card expr-card">
+            <div class="ex-head"><h2>式</h2><button type="button" class="btn btn-small" id="expr-clear">${icon('reset')}全部外す</button></div>
+            <p class="hint">手元のカードを押すと式の右に置き、式のカードを押すと外します。カードの間の記号を押すと「+」と「×」が入れ替わります。式は左から順に計算します。</p>
+            <div class="expr" id="expr"></div>
+            <div class="ex-result"><span>答え</span><b class="num" id="expr-val"></b><span class="ex-note">毎秒の生産に掛かります</span></div>
+          </div>
+          <div class="card">
+            <h2>手元のカード</h2>
+            <div class="hand" id="hand"></div>
+          </div>
+          <div class="shop-head"><h2>点で買う</h2></div>
+          <div class="cshop" id="cshop"></div>
+          <div class="shop" id="calc-shop"></div>`;
+        $('calc-go').addEventListener('click', () => doPrestige(1));
+        $('expr-clear').addEventListener('click', () => { if (!s.expr.cards.length) return; AM.clearExpr(s); Sound.up(0); render(true); saveGame(); });
+        // 式のカード・記号（作り直すので、まとめて受ける）
+        $('expr').addEventListener('click', (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            if (b.dataset.rm !== undefined) { AM.removeCard(s, Number(b.dataset.rm)); Sound.buy(0); }
+            else if (b.dataset.op !== undefined) { const before = AM.exprValue(s); AM.toggleOp(s, Number(b.dataset.op)); Sound.up(0); exprFloat(b, before); }
+            render(true);
+        });
+        $('hand').addEventListener('click', (e) => {
+            const b = e.target.closest('button[data-v]');
+            if (!b) return;
+            const before = AM.exprValue(s);
+            if (!AM.placeCard(s, Number(b.dataset.v))) { if (s.expr.cards.length >= s.slots) notify('式の枠がいっぱいです。式のカードを外すか、枠を増やしてください'); return; }
+            Sound.buy(Number(b.dataset.v) - 1);
+            exprFloat(b, before);
+            render(true);
+        });
+        // カードと枠の店
+        const cshop = $('cshop');
+        const cardBtns = AM.CARD_VALUES.map((v) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'cbuy';
+            b.innerHTML = `<span class="ctile">${v}</span><span class="cb-text"><span class="cb-own num"></span><span class="cb-cost num"></span></span>`;
+            holdable(b, (combo) => {
+                if (!AM.buyCard(s, v)) return;
+                Sound.up(combo);
+                flash(b, 'bump');
+                if (canFloat(b)) floatText(b, `カード ${v}`);
+                render(true);
             });
-            pane.querySelector('.shop-max').addEventListener('click', () => {
-                let n = 0, bought = true;
-                while (bought && n < 5000) {
-                    bought = false;
-                    const ok = cards.map((c) => c.u).filter((u) => AM.canBuyUp(s, u.id)).sort((a, b) => AM.upCost(s, a.id).cmp(AM.upCost(s, b.id)));
-                    if (ok.length) { AM.buyUp(s, ok[0].id); bought = true; n++; }
+            cshop.appendChild(b);
+            return { v, b, own: b.querySelector('.cb-own'), cost: b.querySelector('.cb-cost') };
+        });
+        const slotB = document.createElement('button');
+        slotB.type = 'button';
+        slotB.className = 'cbuy';
+        slotB.innerHTML = `<span class="ctile slot-ic">${icon('plus')}</span><span class="cb-text"><span class="cb-own num"></span><span class="cb-cost num"></span></span>`;
+        slotB.addEventListener('click', () => {
+            if (!AM.buySlot(s)) return;
+            Sound.up(0);
+            flash(slotB, 'bump');
+            render(true);
+        });
+        cshop.appendChild(slotB);
+        // 強化
+        const shop = $('calc-shop');
+        const ups = UPGRADES.filter((u) => u.layer === 1).map((u) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'up';
+            b.innerHTML = `<span class="up-name"></span><span class="up-desc"></span><span class="up-foot"><span class="up-lv num"></span><span class="up-cost num"></span></span>`;
+            holdable(b, (combo) => {
+                const before = totalRate();
+                if (!AM.buyUp(s, u.id)) return;
+                Sound.up(combo);
+                flash(b, 'bump');
+                if (!b._fb) b._fb = before;
+                if (canFloat(b)) {
+                    const r = b._fb.gt(0) ? totalRate().div(b._fb) : D(1);
+                    b._fb = null;
+                    floatText(b, r.gte(1.005) ? `毎秒 ×${ratioText(r)}` : u.max === 1 ? '' : `Lv ${AM.lv(s, u.id)}`);
                 }
-                if (n) { Sound.up(0); render(true); }
+                syncSwitches();
+                render(true);
             });
-            pane.querySelector('.btn-prestige').addEventListener('click', () => doPrestige(k));
-            // 自動の切り替え
-            const autos = pane.querySelector('.lh-autos');
-            const autoEls = [];
-            if (k === 1) autoEls.push(makeSwitch(autos, 'buy', '因子を自動で育てる', 'm_auto'));
-            if (k >= 2) autoEls.push(makeSwitch(autos, AUTO_KEY[k - 1], `自動で${LAYERS[k - 1].name}に変える`, AUTO_UP[k - 1]));
-            layerUi[k] = {
-                pane, cards, autoEls,
-                amt: pane.querySelector('.lh-amt'), gain: pane.querySelector('.p-gain'), btn: pane.querySelector('.btn-prestige'),
-                count: pane.querySelector('.lh-count'), total: pane.querySelector('.lh-total'),
-                passiveWrap: pane.querySelector('.lh-passive-wrap'), passiveName: pane.querySelector('.lh-passive-name'), passive: pane.querySelector('.lh-passive'),
-            };
-        }
+            shop.appendChild(b);
+            return { u, b, name: b.querySelector('.up-name'), desc: b.querySelector('.up-desc'), lv: b.querySelector('.up-lv'), cost: b.querySelector('.up-cost') };
+        });
+        const autos = $('calc-autos');
+        const autoEls = [makeSwitch(autos, 'buy', '自動で育てる', 'c_auto'), makeSwitch(autos, 'l1', '自動で演算に進む', 'c_autoP')];
+        calcUi = { cardBtns, slotB, slotOwn: slotB.querySelector('.cb-own'), slotCost: slotB.querySelector('.cb-cost'), ups, autoEls };
     }
+    // 式を変えたとき、答えが何倍になったかを浮かべる
+    function exprFloat(from, before) {
+        const after = AM.exprValue(s);
+        if (after === before || !canFloat(from)) return;
+        floatText(from, `答え ${fmtSmall(before)} から ${fmtSmall(after)}`);
+    }
+    const fmtSmall = (x) => (x < 1e6 ? String(Math.round(x)) : fmt(x));
     function makeSwitch(parent, key, label, upId) {
         const w = document.createElement('label');
         w.className = 'switch';
@@ -291,51 +332,45 @@
         return { w, input, key, upId };
     }
     function syncSwitches() {
-        for (let k = 1; k <= 4; k++) (layerUi[k] ? layerUi[k].autoEls : []).forEach((a) => {
+        calcUi.autoEls.forEach((a) => {
             a.input.checked = !!s.auto[a.key];
             a.w.hidden = !AM.lv(s, a.upId);
         });
         $('auto-buy').checked = !!s.auto.buy;
-        $('auto-buy-wrap').hidden = !AM.lv(s, 'm_auto');
+        $('auto-buy-wrap').hidden = !AM.lv(s, 'c_auto');
         lastAutoSig = autoSig();
     }
     $('auto-buy').addEventListener('change', (e) => { s.auto.buy = e.target.checked; syncSwitches(); saveGame(); });
 
-    // 転生のバー
-    const barItems = [];
+    // 上の「演算に進む」
+    let bar = null;
     function buildBar() {
-        const bar = $('prestige-bar');
-        for (let k = 1; k <= 4; k++) {
-            const b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'pb';
-            b.style.setProperty('--lc', `var(--l${k})`);
-            b.innerHTML = `<span class="pb-ic">${icon(LAYER_ICON[k])}</span><span class="pb-text"><span class="pb-name">${esc(LAYERS[k].name)}に変える</span><span class="pb-gain num"></span><span class="pb-next num"></span></span>`;
-            b.addEventListener('click', () => doPrestige(k));
-            bar.appendChild(b);
-            barItems[k] = { b, gain: b.querySelector('.pb-gain'), next: b.querySelector('.pb-next') };
-        }
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pb';
+        b.style.setProperty('--lc', 'var(--l1)');
+        b.innerHTML = `<span class="pb-ic">${icon('calc')}</span><span class="pb-text"><span class="pb-name">演算に進む</span><span class="pb-gain num"></span><span class="pb-next num"></span></span>`;
+        b.addEventListener('click', () => doPrestige(1));
+        $('prestige-bar').appendChild(b);
+        bar = { b, gain: b.querySelector('.pb-gain'), next: b.querySelector('.pb-next') };
     }
 
     async function doPrestige(k) {
         if (!AM.canPrestige(s, k)) return;
         const L = LAYERS[k];
-        if (s.chal) {
-            const ok = await ask(`${L.name}に変える`, `チャレンジ「${AM.CHALLENGES[s.chal].name}」の途中です。変えると、クリアしないままチャレンジが終わります。`, '変える');
-            if (!ok) return;
-        } else if (s.layers[k].count === 0) {
-            const ok = await ask(`${L.name}に変える`, `${RESET_TEXT[k]}代わりに${L.cur}を ${fmt(AM.pendingGain(s, k))} 個手に入れます。`, '変える');
+        if (s.layers[k].count === 0) {
+            const ok = await ask('演算に進む', `数と掛ける数が最初に戻ります。代わりに点を ${fmt(AM.pendingGain(s, k))} 手に入れます。`, '進む');
             if (!ok) return;
         }
         const first = s.layers[k].count === 0;
         const gain = AM.pendingGain(s, k);
         if (AM.prestige(s, k)) {
             resetNumWidths();
-            const from = barItems[k] && !barItems[k].b.hidden ? barItems[k].b : null;
+            const from = bar && !bar.b.hidden ? bar.b : null;
             burst(k, from);
             Sound.prestige(k);
             if (from) { from._ft = 0; floatText(from, `+${fmt(gain)} ${L.cur}`); }
-            if (first) { switchTab(`l${k}`); notify(`${L.cur}を手に入れました。${L.name}のタブで強化を買えます`, 4000); }
+            if (first) { switchTab('calc'); notify('点を手に入れました。点でカードを買い、式に置いてみよう', 4500); }
             syncSwitches();
             render(true);
             saveGame();
@@ -343,7 +378,7 @@
     }
 
     // ---- タブ ----
-    let currentTab = 'factors';
+    let currentTab = 'bal';
     function switchTab(name) {
         currentTab = name;
         document.querySelectorAll('.tab').forEach((t) => {
@@ -402,7 +437,7 @@
         if (v < 1000) return v.toFixed(1);
         return fmt(r, 1);
     }
-    const totalRate = () => AM.production(s).mul(AM.speed(s));
+    const totalRate = () => AM.production(s);
     // 数が節目の桁に届いたとき
     function bigMoment() {
         flash($('n-val'), 'big');
@@ -459,41 +494,41 @@
 
     // ---- 次にやることの案内 ----
     function eta(targetLog) {
-        const rate = AM.production(s).mul(AM.speed(s));
+        const rate = totalRate();
         if (!rate.gt(0)) return '';
         const sec = D(10).pow(targetLog).sub(s.n).div(rate).toNumber();
         if (!(sec >= 1)) return '';
         if (sec > 3 * 86400) return '。今の速さだと、まだかなり先です';
         return `。今の速さなら約 ${fmtTime(sec)}`;
     }
+    // 掛ける数の差が大きいか（いちばん大きい数が、いちばん小さい数の 3 倍以上）
+    function uneven() {
+        let lo = null, hi = null;
+        for (let i = 0; i < s.open; i++) { const v = s.nums[i].v; if (!lo || v.lt(lo)) lo = v; if (!hi || v.gt(hi)) hi = v; }
+        return hi.gte(lo.mul(3)) && hi.gte(4);
+    }
     function guideInfo() {
-        const ln = AM.logN(s);
-        if (s.chal) {
-            const c = AM.CHALLENGES[s.chal], g = AM.chalGoal(s, s.chal);
-            return { text: `チャレンジ「${c.name}」の途中です。数 ${fmtLog(g)} でクリア${eta(g)}`, prog: Math.max(0, ln) / g, tab: 'chal' };
+        const ln = AM.logN(s), L = LAYERS[1];
+        if (s.layers[1].count === 0) {
+            if (AM.canPrestige(s, 1)) return { text: '上の「演算に進む」を押してみよう。数と掛ける数が最初に戻る代わりに、点が手に入ります', prog: 1 };
+            if (s.grown === 0 && s.n.gte(AM.growCost(s))) return { text: '「育てる」を押して、掛ける数を大きくしよう。掛けた数だけ、数が毎秒増えます', prog: 1, tab: 'bal' };
+            const oc = AM.openCost(s);
+            if (oc && s.n.gte(oc)) return { text: `掛ける数 ${NUM_NAMES[s.open]} を使えるようにしよう。掛ける数が 1 つ増えます`, prog: 1, tab: 'bal' };
+            if (uneven() && !AM.lv(s, 'c_auto')) return { text: '育てる値段はどの数も同じです。いちばん小さい数を育てると、掛けた数が大きく伸びます', prog: Math.max(0, ln) / L.req, tab: 'bal' };
+            if (oc && s.open < 4) return { text: `数が ${fmt(oc)} になったら、掛ける数 ${NUM_NAMES[s.open]} を使えます${eta(oc.log10())}`, prog: Math.max(0, ln) / oc.log10() };
+            return { text: `数が ${fmtLog(L.req)} になると、演算に進めます${eta(L.req)}`, prog: Math.max(0, ln) / L.req };
         }
-        const c = AM.factorCount(s);
-        if (s.layers[1].count === 0 && !AM.canPrestige(s, 1)) {
-            for (let i = 1; i < c; i++) {
-                if (s.factors[i].L > 0) continue;
-                const cost = AM.factorCost(s, i);
-                if (s.n.gte(cost)) return { text: `因子 ${FACTOR_NAMES[i]} を育てよう。掛ける数が増えて、毎秒の生産が大きく伸びます`, prog: 1, tab: 'factors' };
-                return { text: `数が ${fmt(cost)} になったら、因子 ${FACTOR_NAMES[i]} を育てよう${eta(cost.log10())}`, prog: Math.max(0, ln) / cost.log10() };
-            }
+        // 演算に進んだあと
+        const handAny = AM.CARD_VALUES.some((v) => AM.handCount(s, v) > 0);
+        if (handAny && s.expr.cards.length < s.slots) return { text: '手元にカードがあります。演算のタブで式に置こう', prog: 1, tab: 'calc' };
+        if (s.layers[1].count < 3 && !(AM.activeExpr(s).ops.includes('+')) && s.expr.cards.includes(1)) return { text: '1 は掛けても増えません。1 の右の記号を押して「+」にしてみよう', prog: 1, tab: 'calc' };
+        const cheap = AM.CARD_VALUES.map((v) => AM.cardCost(s, v)).reduce((a, b) => (a.lt(b) ? a : b));
+        if (s.layers[1].amt.gte(cheap) && s.layers[1].count < 5) return { text: '点でカードや強化を買えます。演算のタブを開こう', prog: 1, tab: 'calc' };
+        if (AM.canPrestige(s, 1)) {
+            const g = AM.pendingGain(s, 1);
+            return { text: `今進むと点が ${fmt(g)} 手に入ります。数 ${fmtLog(AM.nextGainLog(s, 1))} で 1 増えます`, prog: 1 };
         }
-        for (let k = 1; k <= 4; k++) {
-            if (s.layers[k].count > 0) continue;
-            const L = LAYERS[k];
-            if (AM.canPrestige(s, k)) return { text: `上の「${L.name}に変える」を押してみよう。数と因子が最初に戻る代わりに、${L.name}が手に入ります`, prog: 1 };
-            for (let j = 1; j < k; j++) {
-                const ups = UPGRADES.filter((u) => u.layer === j);
-                if (ups.some((u) => AM.lv(s, u.id) > 0) && !(j === k - 1 && s.layers[j].count < 2)) continue;
-                if (ups.some((u) => AM.canBuyUp(s, u.id))) return { text: `${LAYERS[j].name}で強化を買えます。「${LAYERS[j].name}」のタブを開いて買おう`, prog: 1, tab: `l${j}` };
-            }
-            return { text: `数が ${fmtLog(L.req)} になると、${L.name}に変えられます${eta(L.req)}`, prog: Math.max(0, ln) / L.req };
-        }
-        if (!s.reached) return { text: `数 1e1000000 を目指そう${eta(AM.GOAL_LOG)}`, prog: Math.max(0, ln) / AM.GOAL_LOG };
-        return null;
+        return { text: `数が ${fmtLog(L.req)} になると、もう一度演算に進めます${eta(L.req)}`, prog: Math.max(0, ln) / L.req };
     }
     let guideTab = null;
     function renderGuide() {
@@ -509,15 +544,13 @@
     $('guide').addEventListener('click', () => { if (guideTab) switchTab(guideTab); });
 
     // ---- 段が開いたときの説明 ----
-    const LOSE_TEXT = [null, '数・因子', '数・因子・かけら', '数・因子・かけら・結晶', '数・因子・かけら・結晶・星'];
-    function showLayerIntro(k) {
-        const L = LAYERS[k];
-        $('layer-title').textContent = `数を${L.name}に変えられるようになりました`;
-        $('layer-lose').textContent = `${LOSE_TEXT[k]}が最初に戻る`;
-        $('layer-ic').innerHTML = icon(LAYER_ICON[k]);
-        $('layer-get').textContent = `${L.name}が手に入る`;
-        $('layer-flow').style.setProperty('--lc', `var(--l${k})`);
-        $('layer-body').textContent = `${LAYER_INTRO[k]}上の「${L.name}に変える」ボタンから行えます。`;
+    function showLayerIntro() {
+        $('layer-title').textContent = '演算に進めるようになりました';
+        $('layer-lose').textContent = '数と掛ける数が最初に戻る';
+        $('layer-ic').innerHTML = icon('calc');
+        $('layer-get').textContent = '点が手に入る';
+        $('layer-flow').style.setProperty('--lc', 'var(--l1)');
+        $('layer-body').textContent = `${CALC_INTRO}上の「演算に進む」ボタンから行えます。`;
         openDialog($('dlg-layer'));
     }
     $('layer-close').addEventListener('click', () => closeDialog($('dlg-layer')));
@@ -525,7 +558,7 @@
     // ---- 描画 ----
     const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
     // 数の幅: これまでで一番広かった幅を取っておき、桁が変わっても周りが動かないようにする。
-    // 転生・読み込み・表し方の切り替えで数が大きく変わるときだけ、取っておいた幅を捨てる。
+    // 演算に進む・読み込み・表し方の切り替えで数が大きく変わるときだけ、取っておいた幅を捨てる。
     let numGen = 0;
     const resetNumWidths = () => { numGen++; };
     const textW = (t) => { let w = 0; for (const c of t) w += c.charCodeAt(0) > 0x2000 ? 1.9 : c === '.' ? 0.5 : 1; return w; };
@@ -553,184 +586,148 @@
         setText($('n-val'), fmt(s.n));
         popNumber();
         renderGuide();
-        const prod = AM.production(s).mul(AM.speed(s));
-        setNum($('n-rate'), fmt(prod, 1));
+        setNum($('n-rate'), fmt(totalRate(), 1));
         renderFormula();
 
-        // タブの表示
         document.querySelectorAll('.tab').forEach((t) => {
-            const m = /^l(\d)$/.exec(t.dataset.tab);
-            const hide = m ? s.seen < Number(m[1]) : t.dataset.tab === 'chal' ? !AM.chalUnlocked(s) : t.dataset.tab === 'ach' ? AM.achCount(s) === 0 : false;
+            const hide = t.dataset.tab === 'calc' ? s.seen < 1 : t.dataset.tab === 'ach' ? AM.achCount(s) === 0 : false;
             if (t.hidden !== hide) t.hidden = hide;
         });
 
-        // 転生のバー
-        let anyBar = false;
-        for (let k = 1; k <= 4; k++) {
-            const it = barItems[k];
-            const show = s.seen >= k;
-            if (it.b.hidden === show) it.b.hidden = !show;
-            if (!show) continue;
-            anyBar = true;
-            const g = AM.pendingGain(s, k);
+        const show = s.seen >= 1;
+        if (bar.b.hidden === show) bar.b.hidden = !show;
+        if (show) {
+            const g = AM.pendingGain(s, 1);
             const can = g.gte(1);
-            it.b.classList.toggle('ready', can);
-            setDis(it.b, !can);
-            setText(it.gain, can ? `+${fmt(g)} 個` : `数が ${fmtLog(LAYERS[k].req)} になると`);
-            setText(it.next, can ? `数 ${fmtLog(AM.nextGainLog(s, k))} で 1 個増える` : '');
+            bar.b.classList.toggle('ready', can);
+            setDis(bar.b, !can);
+            setText(bar.gain, can ? `点 +${fmt(g)}` : `数が ${fmtLog(LAYERS[1].req)} になると`);
+            setText(bar.next, can ? `数 ${fmtLog(AM.nextGainLog(s, 1))} で 1 増える` : '');
         }
-        $('prestige-bar').hidden = !anyBar;
+        $('prestige-bar').hidden = !show;
 
-        if (currentTab === 'factors') renderFactors();
-        const m = /^l(\d)$/.exec(currentTab);
-        if (m) renderLayer(Number(m[1]));
+        if (currentTab === 'bal') renderNums();
+        if (currentTab === 'calc') renderCalc();
         if (currentTab === 'settings') renderSettings();
-        if (currentTab === 'chal') renderChal();
         if (currentTab === 'ach') renderAch();
         if (currentTab === 'graph') renderGraph(force);
         renderSpark();
-        document.getElementById('app').classList.toggle('in-chal', !!s.chal);
     }
 
     function renderFormula() {
-        const c = AM.factorCount(s);
-        const ex = AM.exponent(s), lm = AM.logPowerMult(s), la = AM.achLog(s), sp = AM.speed(s);
         const vals = [];
-        for (let i = 0; i < c; i++) vals.push(`<span class="fx-f" style="color: var(--f${i})"><small>${FACTOR_NAMES[i]}</small><b>${fxNum('f' + i, fmt(s.factors[i].v, 2))}</b></span>`);
-        const pw = ex > 1.0001;
-        // 括弧と「何乗」は最後の因子とくっつけて、行の頭に来ないようにする
-        if (pw) {
-            vals[0] = `<span class="fx-nb">(${vals[0]}</span>`;
-            vals[c - 1] = `<span class="fx-nb">${vals[c - 1]})<sup>${fxNum('ex', ex < 1000 ? ex.toFixed(2) : fmt(ex))}</sup><small>乗</small></span>`;
-        }
+        for (let i = 0; i < s.open; i++) vals.push(`<span class="fx-f" style="color: var(--f${i})"><small>${NUM_NAMES[i]}</small><b>${fxNum('f' + i, fmt(s.nums[i].v))}</b></span>`);
         let html = vals.join('<i>×</i>');
-        if (lm > 0.0001) html += `<i>×</i>${fxNum('lm', fmt(D(10).pow(lm), 1))}<small>かけらの力</small>`;
+        const ev = AM.exprValue(s), la = AM.achLog(s);
+        if (s.seen >= 1) html += `<i>×</i>${fxNum('ex', fmtSmall(ev))}<small>式の答え</small>`;
         if (la > 0) html += `<i>×</i>${fxNum('la', fmt(D(10).pow(la), 2))}<small>実績</small>`;
-        if (sp > 1.0001) html += `<i>×</i><span class="num">${sp.toFixed(2)}</span><small>速さ</small>`;
-        html += `<span class="fx-total"><i>=</i> 毎秒 <b>${fxNum('tot', fmt(AM.production(s).mul(sp), 1))}</b></span>`;
+        html += `<span class="fx-total"><i>=</i> 毎秒 <b>${fxNum('tot', fmt(totalRate(), 1))}</b></span>`;
         const f = $('formula');
         if (f.dataset.h !== html) { f.dataset.h = html; f.innerHTML = html; }
     }
 
-    function renderFactors() {
-        const c = AM.factorCount(s);
-        const k = AM.growRate(s);
-        for (let i = 0; i < FACTOR_COUNT; i++) {
-            const r = factorRows[i];
-            const f = s.factors[i];
-            const avail = i < c;
+    function ratioPlain(r) {
+        const v = r.toNumber();
+        return v < 1.1 ? v.toFixed(3) : v < 10 ? v.toFixed(2) : v.toFixed(1);
+    }
+    function renderNums() {
+        const cost = AM.growCost(s);
+        const can = s.n.gte(cost);
+        const oc = AM.openCost(s);
+        for (let i = 0; i < NUM_COUNT; i++) {
+            const r = numRows[i];
+            const avail = i < s.open;
+            const next = i === s.open;
             r.row.classList.toggle('locked', !avail);
             if (r.sep) r.sep.classList.toggle('locked', !avail);
+            // 使えない数は、次の 1 つだけ出す
+            const hide = !avail && !next;
+            if (r.row.hidden !== hide) { r.row.hidden = hide; if (r.sep) r.sep.hidden = hide; }
             if (!avail) {
-                setText(r.lock, i < 6 ? 'かけらの強化「因子を増やす」で使えます' : '結晶の強化「因子をさらに増やす」で使えます');
+                if (!next) continue;
+                if (oc) {
+                    setText(r.lock, `数 ${fmt(oc)} で使えるようになります`);
+                    r.ob.hidden = false;
+                    setText(r.ob, '使う');
+                    setDis(r.ob, s.n.lt(oc));
+                } else {
+                    setText(r.lock, '点の強化「掛ける数を増やす」で使えるようになります');
+                    r.ob.hidden = true;
+                }
                 continue;
             }
-            setText(r.val, fmt(f.v, 2));
-            const a = AM.addRate(s, i).mul(AM.speed(s));
-            setNum(r.add, f.L > 0 ? `毎秒 +${fmt(a, 1)}` : '育てると毎秒増えていく');
-            setNum(r.mul, k > 0 && f.L > 0 ? `毎秒 ×${(1 + k).toFixed(k < 0.1 ? 3 : 2)}` : '');
-            setNum(r.top, `育てると +${fmt(AM.addRateMul(s).mul(AM.speed(s)), 1)}/秒`);
-            setNum(r.lv, String(f.L));
-            const cost = AM.factorCost(s, i);
+            const x = s.nums[i];
+            setText(r.val, fmt(x.v));
+            setNum(r.mul, `育てると +${fmt(AM.step(s))}、掛けた数が ×${ratioPlain(AM.growRatio(s, i))}`);
+            setNum(r.lv, `${x.b} 回`);
             setNum(r.cost, fmt(cost));
-            const can = s.n.gte(cost);
             setDis(r.b1, !can);
             setDis(r.bm, !can);
         }
-        setNum($('total-rate'), fmt(AM.production(s).mul(AM.speed(s)), 1));
-        let any = false;
-        for (let i = 0; i < c; i++) if (s.n.gte(AM.factorCost(s, i))) { any = true; break; }
-        setDis($('buy-all'), !any);
+        setNum($('total-prod'), fmt(D(10).pow(AM.logNumProduct(s)).round()));
+        setText($('grow-cost'), fmt(cost));
     }
 
-    function renderLayer(k) {
-        const ui = layerUi[k], L = LAYERS[k], st = s.layers[k];
-        setNum(ui.amt, fmt(st.amt));
-        const g = AM.pendingGain(s, k);
-        setNum(ui.gain, g.gte(1) ? `+${fmt(g)} 個` : `数が ${fmtLog(L.req)} になると`);
-        setDis(ui.btn, g.lt(1));
-        setNum(ui.count, String(st.count));
-        setNum(ui.total, fmt(st.total));
-        if (k < 4 && s.seen >= k + 1) {
-            ui.passiveWrap.hidden = false;
-            setText(ui.passiveName, `${LAYERS[k + 1].cur}による上乗せ`);
-            setNum(ui.passive, `×${fmt(AM.passiveMult(s, k), 2)}`);
-        } else ui.passiveWrap.hidden = true;
-        ui.cards.forEach((c) => {
-            const lv = AM.lv(s, c.u.id);
-            const maxed = AM.upMaxed(s, c.u.id);
-            setText(c.name, c.u.name);
-            setText(c.desc, c.u.desc(lv));
-            setText(c.lv, c.u.max === 1 ? (lv ? '済み' : '') : (maxed ? `Lv ${lv} 最大` : `Lv ${lv}`));
-            setText(c.cost, maxed ? '' : `${fmt(AM.upCost(s, c.u.id))} ${L.cur}`);
-            c.b.classList.toggle('maxed', maxed);
-            const dis = maxed || !AM.canBuyUp(s, c.u.id);
+    function renderCalc() {
+        const st = s.layers[1];
+        setNum($('pt-amt'), fmt(st.amt));
+        const g = AM.pendingGain(s, 1);
+        setNum($('calc-go').querySelector('.p-gain'), g.gte(1) ? `点 +${fmt(g)}` : `数が ${fmtLog(LAYERS[1].req)} になると`);
+        setDis($('calc-go'), g.lt(1));
+        setNum($('calc-count'), `${st.count} 回`);
+        setNum($('calc-total'), fmt(st.total));
+        // 式
+        const e = s.expr;
+        let html = '';
+        for (let i = 0; i < s.slots; i++) {
+            if (i > 0) html += i < e.cards.length ? `<button type="button" class="op${e.ops[i - 1] === '+' ? ' plus' : ''}" data-op="${i - 1}" aria-label="記号を入れ替える">${e.ops[i - 1]}</button>` : '<span class="op-empty"></span>';
+            html += i < e.cards.length ? `<button type="button" class="ctile" data-rm="${i}" aria-label="${e.cards[i]} を外す">${e.cards[i]}</button>` : '<span class="ctile empty"></span>';
+        }
+        const ex = $('expr');
+        if (ex.dataset.h !== html) { ex.dataset.h = html; ex.innerHTML = html; }
+        setNum($('expr-val'), fmtSmall(AM.exprValue(s)));
+        setDis($('expr-clear'), !e.cards.length);
+        // 手元
+        let hh = '';
+        for (const v of AM.CARD_VALUES) {
+            const n = AM.handCount(s, v);
+            if (n > 0) hh += `<button type="button" class="hcard" data-v="${v}"><span class="ctile">${v}</span>${n > 1 ? `<span class="hc-n num">${n} 枚</span>` : ''}</button>`;
+        }
+        if (!hh) hh = '<p class="hint">手元にカードはありません。下でカードを買えます。</p>';
+        const hd = $('hand');
+        if (hd.dataset.h !== hh) { hd.dataset.h = hh; hd.innerHTML = hh; }
+        // カードの店（持っているいちばん大きいカードの 2 つ先まで出す）
+        const top = Math.max(1, ...AM.CARD_VALUES.filter((v) => s.cards[v] > 0));
+        calcUi.cardBtns.forEach((c) => {
+            const vis = c.v <= Math.max(3, top + 2);
+            if (c.b.hidden === vis) c.b.hidden = !vis;
+            if (!vis) return;
+            const cost = AM.cardCost(s, c.v);
+            setText(c.own, `${s.cards[c.v] || 0} 枚持っている`);
+            setText(c.cost, `${fmt(cost)} 点`);
+            const dis = st.amt.lt(cost);
             c.b.classList.toggle('cant', dis);
             setDis(c.b, dis);
         });
-    }
-
-    // ---- チャレンジ ----
-    const chalUi = [];
-    function buildChal() {
-        const list = $('chal-list');
-        for (let id = 1; id < AM.CHALLENGES.length; id++) {
-            const c = AM.CHALLENGES[id];
-            const el = document.createElement('div');
-            el.className = 'card chal';
-            el.innerHTML = `
-              <div class="chal-top"><h2>${esc(c.name)}</h2><span class="chal-count num"></span></div>
-              <p class="chal-rule">${esc(c.rule)}</p>
-              <dl class="lh-stats">
-                <div><dt>目標</dt><dd class="num chal-goal"></dd></div>
-                <div><dt>ご褒美</dt><dd class="chal-reward"></dd></div>
-              </dl>
-              <div class="chal-pips"></div>
-              <div class="btn-row end"><button type="button" class="btn chal-btn"></button></div>`;
-            const pips = el.querySelector('.chal-pips');
-            for (let i = 0; i < AM.CHAL_MAX; i++) pips.appendChild(document.createElement('span'));
-            el.querySelector('.chal-btn').addEventListener('click', () => chalAction(id));
-            list.appendChild(el);
-            chalUi[id] = { el, count: el.querySelector('.chal-count'), goal: el.querySelector('.chal-goal'), reward: el.querySelector('.chal-reward'), pips: [...pips.children], btn: el.querySelector('.chal-btn') };
-        }
-    }
-    async function chalAction(id) {
-        const c = AM.CHALLENGES[id];
-        if (s.chal === id) {
-            const ok = await ask('チャレンジをやめる', `「${c.name}」をやめて、数と因子を最初に戻します。`, 'やめる');
-            if (!ok || s.chal !== id) return;
-            AM.leaveChallenge(s);
-        } else {
-            const body = `数と因子が最初に戻ります。${c.rule}中で、数を ${fmtLog(AM.chalGoal(s, id))} にするとクリアです。` + (s.chal ? `今の「${AM.CHALLENGES[s.chal].name}」は終わります。` : '');
-            const ok = await ask(`「${c.name}」を始める`, body, '始める');
-            if (!ok) return;
-            if (!AM.startChallenge(s, id)) return;
-        }
-        resetNumWidths();
-        syncSwitches();
-        render(true);
-        saveGame();
-    }
-    function chalRewardText(id) {
-        const c = AM.CHALLENGES[id], done = AM.chalDone(s, id);
-        const per = c.per < 2 ? c.per.toFixed(2) : String(c.per);
-        const cur = c.per ** done;
-        const curT = Number.isInteger(cur) ? (cur < 1e5 ? String(cur) : fmt(cur)) : cur.toFixed(2);
-        return `クリアするたびに${c.reward}が ×${per}。今は ×${curT}`;
-    }
-    function renderChal() {
-        for (let id = 1; id < AM.CHALLENGES.length; id++) {
-            const u = chalUi[id], done = AM.chalDone(s, id), maxed = done >= AM.CHAL_MAX, on = s.chal === id;
-            u.el.classList.toggle('on', on);
-            u.el.classList.toggle('maxed', maxed);
-            setText(u.count, `${done} / ${AM.CHAL_MAX} 回`);
-            setText(u.goal, maxed ? 'すべてクリア' : `数 ${fmtLog(AM.chalGoal(s, id))}`);
-            setText(u.reward, chalRewardText(id));
-            u.pips.forEach((p, i) => p.classList.toggle('on', i < done));
-            setText(u.btn, on ? 'やめる' : maxed ? 'クリア済み' : '始める');
-            u.btn.classList.toggle('btn-primary', !on && !maxed);
-            setDis(u.btn, maxed && !on);
-        }
+        const maxed = s.slots >= AM.SLOT_MAX;
+        setText(calcUi.slotOwn, `式の枠 ${s.slots} 個`);
+        setText(calcUi.slotCost, maxed ? 'これ以上増やせません' : `枠を増やす ${fmt(AM.slotCost(s.slots))} 点`);
+        const sd = maxed || st.amt.lt(AM.slotCost(s.slots));
+        calcUi.slotB.classList.toggle('cant', sd);
+        setDis(calcUi.slotB, sd);
+        // 強化
+        calcUi.ups.forEach((c) => {
+            const lv = AM.lv(s, c.u.id);
+            const mx = AM.upMaxed(s, c.u.id);
+            setText(c.name, c.u.name);
+            setText(c.desc, c.u.desc(lv));
+            setText(c.lv, c.u.max === 1 ? (lv ? '済み' : '') : (mx ? `Lv ${lv} 最大` : `Lv ${lv}`));
+            setText(c.cost, mx ? '' : `${fmt(AM.upCost(s, c.u.id))} 点`);
+            c.b.classList.toggle('maxed', mx);
+            const dis = mx || !AM.canBuyUp(s, c.u.id);
+            c.b.classList.toggle('cant', dis);
+            setDis(c.b, dis);
+        });
     }
 
     // ---- 実績 ----
@@ -762,7 +759,7 @@
         const rows = [
             ['遊んだ時間', fmtTime(s.playTime)],
             ['これまでで最大の数', fmt(D(10).pow(s.bestLog))],
-            ...[1, 2, 3, 4].filter((k) => s.seen >= k).map((k) => [`${LAYERS[k].name}に変えた回数`, `${s.layers[k].count} 回`]),
+            ...(s.seen >= 1 ? [['演算に進んだ回数', `${s.layers[1].count} 回`], ['式の答え', fmtSmall(AM.exprValue(s))]] : []),
             ['実績', `${AM.achCount(s)} / ${AM.ACHIEVEMENTS.length} 個`],
         ];
         const html = rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd class="num">${esc(b)}</dd></div>`).join('');
@@ -794,7 +791,6 @@
     if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyAppearance);
 
     $('save-now').addEventListener('click', () => saveGame(true));
-    $('buy-all').addEventListener('click', () => { if (AM.buyAllFactors(s)) { Sound.buyMax(0); render(true); } });
     $('export-file').addEventListener('click', () => {
         const blob = new Blob([SaveStore.toCode(serialize())], { type: 'text/plain' });
         const a = document.createElement('a');
@@ -974,7 +970,7 @@
         graphData = { pts, X, Y, padL, W, padR };
         // 凡例
         const leg = [`<span class="lg"><i class="lg-line"></i>数</span>`];
-        for (let k = 1; k <= 4; k++) if (s.seen >= k) leg.push(`<span class="lg"><i class="lg-mark" style="border-color: var(--l${k})"></i>${LAYERS[k].name}に変えた</span>`);
+        if (s.seen >= 1) leg.push('<span class="lg"><i class="lg-mark" style="border-color: var(--l1)"></i>演算に進んだ</span>');
         const lh = leg.join('');
         const lgEl = $('g-legend');
         if (lgEl.dataset.h !== lh) { lgEl.dataset.h = lh; lgEl.innerHTML = lh; }
@@ -1015,55 +1011,45 @@
     $('g-line').addEventListener('pointerleave', graphLeave);
     window.addEventListener('resize', () => { if (currentTab === 'graph') renderGraph(true); });
 
-    // 因子の大きさの棒（桁の数で比べる）
+    // 掛ける数の大きさの棒（桁の数で比べる）
     const barRows = [];
     function buildBars() {
         const list = $('g-bars');
-        for (let i = 0; i < FACTOR_COUNT; i++) {
+        for (let i = 0; i < NUM_COUNT; i++) {
             const row = document.createElement('div');
             row.className = 'gb';
-            row.innerHTML = `<span class="gb-name" style="color: var(--f${i})">${FACTOR_NAMES[i]}</span><span class="gb-track"><span class="gb-fill" style="background: var(--f${i})"></span></span><span class="gb-val num"></span>`;
+            row.innerHTML = `<span class="gb-name" style="color: var(--f${i})">${NUM_NAMES[i]}</span><span class="gb-track"><span class="gb-fill" style="background: var(--f${i})"></span></span><span class="gb-val num"></span>`;
             list.appendChild(row);
             barRows.push({ row, fill: row.querySelector('.gb-fill'), val: row.querySelector('.gb-val') });
         }
     }
     function renderBars() {
-        const c = AM.factorCount(s);
-        const logs = s.factors.map((f) => f.v.log10());
-        let mx = 1;
-        for (let i = 0; i < c; i++) mx = Math.max(mx, logs[i]);
-        for (let i = 0; i < FACTOR_COUNT; i++) {
+        let mx = D(1);
+        for (let i = 0; i < s.open; i++) if (s.nums[i].v.gt(mx)) mx = s.nums[i].v;
+        for (let i = 0; i < NUM_COUNT; i++) {
             const r = barRows[i];
-            const on = i < c;
+            const on = i < s.open;
             if (r.row.hidden === on) r.row.hidden = !on;
             if (!on) continue;
-            const w = `${Math.max(0.6, (logs[i] / mx) * 100).toFixed(2)}%`;
+            const w = `${Math.max(0.6, s.nums[i].v.div(mx).toNumber() * 100).toFixed(2)}%`;
             if (r.fill.style.width !== w) r.fill.style.width = w;
-            setNum(r.val, fmt(s.factors[i].v, 2));
-            r.row.title = `${FACTOR_NAMES[i]} ${fmt(s.factors[i].v, 2)}。${Math.floor(logs[i]) + 1} 桁`;
+            setNum(r.val, fmt(s.nums[i].v));
         }
     }
 
     // ---- 留守の間のまとめ ----
     function snapshot() {
-        return { n: s.n, rate: AM.production(s).mul(AM.speed(s)), amt: [1, 2, 3, 4].map((k) => s.layers[k].amt), count: [1, 2, 3, 4].map((k) => s.layers[k].count), chal: { ...s.chalDone } };
+        return { n: s.n, rate: totalRate(), amt: s.layers[1].amt, count: s.layers[1].count };
     }
     function showAway(sec, before) {
         const rows = [];
         rows.push(['数', `${fmt(before.n)} から ${fmt(s.n)}`]);
-        rows.push(['毎秒', `${fmt(before.rate, 1)} から ${fmt(AM.production(s).mul(AM.speed(s)), 1)}`]);
-        for (let k = 1; k <= 4; k++) {
-            const dc = s.layers[k].count - before.count[k - 1];
-            if (dc > 0) rows.push([`${LAYERS[k].name}に変えた`, `${dc} 回`]);
-            if (s.seen >= k && !s.layers[k].amt.eq(before.amt[k - 1])) rows.push([`持っている${LAYERS[k].cur}`, `${fmt(before.amt[k - 1])} から ${fmt(s.layers[k].amt)}`]);
-        }
-        for (let id = 1; id < AM.CHALLENGES.length; id++) {
-            const d = AM.chalDone(s, id) - (before.chal[id] || 0);
-            if (d > 0) rows.push(['チャレンジ', `「${AM.CHALLENGES[id].name}」をクリア`]);
-        }
+        rows.push(['毎秒', `${fmt(before.rate, 1)} から ${fmt(totalRate(), 1)}`]);
+        const dc = s.layers[1].count - before.count;
+        if (dc > 0) rows.push(['演算に進んだ', `${dc} 回`]);
+        if (s.seen >= 1 && !s.layers[1].amt.eq(before.amt)) rows.push(['持っている点', `${fmt(before.amt)} から ${fmt(s.layers[1].amt)}`]);
         const got = (s.newAch || []).map((id) => AM.ACHIEVEMENTS.find((a) => a.id === id).name);
         s.newAch = [];
-        s.newChal = [];
         if (got.length) rows.push(['実績', got.map((g) => `「${g}」`).join('')]);
         $('away-time').textContent = `離れていた ${fmtTime(sec)} の分だけ進みました。`;
         $('away-rows').innerHTML = rows.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd class="num">${esc(b)}</dd></div>`).join('');
@@ -1077,37 +1063,22 @@
         if (sec >= 60) showAway(done, before);
         return done;
     }
-    // 新しい実績とクリアを知らせる
+    // 新しい実績を知らせる
     function announce() {
-        const a = s.newAch || [], c = s.newChal || [];
-        if (!a.length && !c.length) return;
-        s.newAch = []; s.newChal = [];
-        const parts = [];
-        c.forEach((id) => parts.push(`チャレンジ「${AM.CHALLENGES[id].name}」をクリアしました。${AM.CHALLENGES[id].reward}が上がります`));
-        a.forEach((id) => parts.push(`実績「${AM.ACHIEVEMENTS.find((x) => x.id === id).name}」を手に入れました`));
-        if (c.length) { resetNumWidths(); burst(2, null); Sound.fanfare(); }
-        else Sound.ach();
+        const a = s.newAch || [];
+        if (!a.length) return;
+        s.newAch = [];
+        Sound.ach();
         // 数の桁の実績（n6・n25 など）は、数そのものを光らせる
         if (a.some((id) => /^n\d/.test(id))) bigMoment();
-        notify(parts.join('。'), 4000);
+        notify(a.length > 2 ? `実績を ${a.length} 個手に入れました。実績のタブで見られます` : a.map((id) => `実績「${AM.ACHIEVEMENTS.find((x) => x.id === id).name}」を手に入れました`).join('。'), 4000);
         saveGame();
-    }
-
-    $('goal-close').addEventListener('click', () => closeDialog($('dlg-goal')));
-    function checkGoal() {
-        if (s.reached && !s.goalShown) {
-            s.goalShown = true;
-            Sound.fanfare();
-            $('goal-body').textContent = `遊んだ時間 ${fmtTime(s.playTime)}。ここから先も、数はまだ大きくなります。`;
-            openDialog($('dlg-goal'));
-            saveGame();
-        }
     }
 
     // ---- 時間を進める ----
     let lastTick = Date.now();
-    let lastSeenSaved = 0, lastAutoSig = '', chalWasUnlocked = true;
-    const autoSig = () => ['m_auto', 'p_auto', 'h_auto', 'x_auto'].map((id) => AM.lv(s, id)).join('');
+    let lastSeenSaved = 0, lastAutoSig = '';
+    const autoSig = () => ['c_auto', 'c_autoP'].map((id) => AM.lv(s, id)).join('');
     function step() {
         const now = Date.now();
         let dt = (now - lastTick) / 1000;
@@ -1116,15 +1087,12 @@
         if (dt > 2) catchUpAway(dt, 3600);   // 裏に回っていた分（タブの切り替え・最小化）
         else AM.tick(s, dt);
         recordRecent();
-        const unlocked = AM.chalUnlocked(s);
-        if (unlocked && !chalWasUnlocked) { chalWasUnlocked = true; setTimeout(() => notify('チャレンジが開きました。縛りのある中で目標を目指すと、ずっと続くご褒美がもらえます', 5000), 1200); }
         announce();
         if (s.seen > lastSeenSaved) {
             lastSeenSaved = s.seen;
-            if (s.layers[s.seen].count === 0) showLayerIntro(s.seen);
+            if (s.layers[s.seen].count === 0) showLayerIntro();
         }
         if (autoSig() !== lastAutoSig) syncSwitches();
-        checkGoal();
     }
     function frame() {
         step();
@@ -1135,10 +1103,9 @@
     // ---- 起動 ----
     async function start() {
         applyIcons();
-        buildFactors();
-        buildLayers();
+        buildNums();
+        buildCalc();
         buildBar();
-        buildChal();
         buildAch();
         buildBars();
         const raw = await loadGame();
@@ -1150,21 +1117,21 @@
             SaveStore.keepPreUpdate(JSON.stringify(raw));
             showUpdateNotice();
         }
-        // 離れていた分を進める（最大 24 時間）
-        if (s.lastSeen > 0) {
+        // 離れていた分を進める（最大 24 時間）。前の作りのセーブからは進めない
+        if (s.lastSeen > 0 && !s.migrated) {
             const away = (Date.now() - s.lastSeen) / 1000;
             if (away > 5) catchUpAway(away);
         }
+        delete s.migrated;
         seedRecent();
-        AM.checkAch(s);   // 前の版で届いていた実績も数える
-        chalWasUnlocked = AM.chalUnlocked(s);
+        AM.checkAch(s);
         announce();
         lastSeenSaved = s.seen;
         lastTick = Date.now();
         $('version').textContent = `v${APP_VERSION}`;
         if (window.VersionHistory) VersionHistory.attach($('version'), 'version.json');
         syncSwitches();
-        switchTab('factors');
+        switchTab('bal');
         saveGame();
         requestAnimationFrame(frame);
         setInterval(step, 1000);           // 裏に回っても進める
@@ -1179,7 +1146,7 @@
             const res = await fetch('version.json', { cache: 'no-cache' });
             const data = await res.json();
             const h = data.history && data.history[0];
-            if (h) setTimeout(() => notify(`v${h.version} に更新しました。${h.changes.join('。')}`, 6000), 600);
+            if (h) setTimeout(() => notify(`v${h.version} に更新しました。${h.changes.join('。')}`, 8000), 600);
         } catch (e) { }
     }
     function registerSW() {
