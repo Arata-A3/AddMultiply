@@ -248,6 +248,12 @@ button, .btn, .up, .pb, .tab, .switch { touch-action: manipulation; }
 .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; margin: 0; }
 .card.danger { border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); }
 
+.vol { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.vol input { flex: 1; max-width: 280px; accent-color: var(--accent); }
+.vol input:disabled { opacity: .45; }
+.vol .num { min-width: 3ch; text-align: right; color: var(--muted); }
+#pane-settings .vol + .hint { margin-top: 10px; }
+
 /* ---- 下 ---- */
 .foot { display: flex; justify-content: flex-end; flex-shrink: 0; }
 .version { border: none; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; padding: 2px 6px; }
@@ -296,6 +302,19 @@ button, .btn, .up, .pb, .tab, .switch { touch-action: manipulation; }
     animation: burst .85s ease-out forwards;
 }
 @keyframes burst { 0% { transform: scale(.5); opacity: 1; } 100% { transform: scale(60); opacity: 0; } }
+
+/* 長押しで続けて買うボタン */
+.holdable { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* 押した所から浮かぶ文字 */
+.float {
+    position: fixed; z-index: 45; pointer-events: none; white-space: nowrap; transform: translate(-50%, -100%);
+    font-size: 14px; font-weight: 800; color: var(--accent); text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg);
+    animation: float-up .9s ease-out forwards;
+}
+@keyframes float-up { 0% { opacity: 0; translate: 0 6px; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; translate: 0 -34px; } }
+/* 数が節目の桁に届いたとき */
+.big { animation: big 1.1s ease-out; }
+@keyframes big { 0% { transform: scale(1); } 20% { transform: scale(1.22); color: var(--accent); text-shadow: 0 0 14px var(--accent); } 100% { transform: scale(1); } }
 
 /* ---- グラフ ---- */
 .spark { display: inline-block; vertical-align: middle; width: 64px; height: 18px; padding: 0; margin: 0 6px 0 0; border: 0; background: none; cursor: pointer; }
@@ -366,6 +385,6 @@ button, .btn, .up, .pb, .tab, .switch { touch-action: manipulation; }
 }
 @media (prefers-reduced-motion: reduce) {
     .toast, .switch input, .switch input::after, .guide-bar span { transition: none; }
-    .pop, .factor.bump, .up.bump, .pb.ready .pb-ic, .factor.bump .f-lv .num { animation: none; }
+    .pop, .big, .factor.bump, .up.bump, .pb.ready .pb-ic, .factor.bump .f-lv .num, .float { animation: none; }
     .gb-fill { transition: none; }
 }

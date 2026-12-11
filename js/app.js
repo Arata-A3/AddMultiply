@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '1.6';
+    const APP_VERSION = '1.7';
     const { D, LAYERS, UPGRADES, FACTOR_NAMES, FACTOR_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -165,8 +165,23 @@
                 <button type="button" class="btn buymax" aria-label="買えるだけ">${icon('max')}</button>
               </div>
               <div class="f-lock">${icon('lock')}<span></span></div>`;
-            row.querySelector('.buy1').addEventListener('click', () => { if (AM.buyFactor(s, i)) { flash(row, 'bump'); render(true); } });
-            row.querySelector('.buymax').addEventListener('click', () => { if (AM.buyFactorMax(s, i)) { flash(row, 'bump'); render(true); } });
+            const b1 = row.querySelector('.buy1'), bm = row.querySelector('.buymax');
+            holdable(b1, (combo) => {
+                const before = AM.addRate(s, i);
+                if (!AM.buyFactor(s, i)) return;
+                Sound.buy(i, combo);
+                flash(row, 'bump');
+                if (canFloat(b1)) floatText(b1, `+${fmt(AM.addRate(s, i).sub(before).mul(AM.speed(s)), 1)}/秒`);
+                render(true);
+            });
+            bm.addEventListener('click', () => {
+                const n = AM.buyFactorMax(s, i);
+                if (!n) return;
+                Sound.buyMax(i);
+                flash(row, 'bump');
+                if (canFloat(bm)) floatText(bm, `Lv +${n}`);
+                render(true);
+            });
             list.appendChild(row);
             factorRows.push({
                 row, sep: list.querySelector(`.times-sep[data-i="${i}"]`),
@@ -225,7 +240,21 @@
                 b.type = 'button';
                 b.className = 'up';
                 b.innerHTML = `<span class="up-name"></span><span class="up-desc"></span><span class="up-foot"><span class="up-lv num"></span><span class="up-cost num"></span></span>`;
-                b.addEventListener('click', () => { if (AM.buyUp(s, u.id)) { flash(b, 'bump'); render(true); } });
+                holdable(b, (combo) => {
+                    const before = totalRate();
+                    if (!AM.buyUp(s, u.id)) return;
+                    Sound.up(combo);
+                    flash(b, 'bump');
+                    // 続けて買っている間は、まとめて伸びた分を出す
+                    if (!b._fb) b._fb = before;
+                    if (canFloat(b)) {
+                        const r = b._fb.gt(0) ? totalRate().div(b._fb) : D(1);
+                        b._fb = null;
+                        const lv = AM.lv(s, u.id);
+                        floatText(b, r.gte(1.005) ? `毎秒 ×${ratioText(r)}` : u.max === 1 ? '' : `Lv ${lv}`);
+                    }
+                    render(true);
+                });
                 shop.appendChild(b);
                 return { u, b, name: b.querySelector('.up-name'), desc: b.querySelector('.up-desc'), lv: b.querySelector('.up-lv'), cost: b.querySelector('.up-cost') };
             });
@@ -236,7 +265,7 @@
                     const ok = cards.map((c) => c.u).filter((u) => AM.canBuyUp(s, u.id)).sort((a, b) => AM.upCost(s, a.id).cmp(AM.upCost(s, b.id)));
                     if (ok.length) { AM.buyUp(s, ok[0].id); bought = true; n++; }
                 }
-                if (n) render(true);
+                if (n) { Sound.up(0); render(true); }
             });
             pane.querySelector('.btn-prestige').addEventListener('click', () => doPrestige(k));
             // 自動の切り替え
@@ -299,9 +328,13 @@
             if (!ok) return;
         }
         const first = s.layers[k].count === 0;
+        const gain = AM.pendingGain(s, k);
         if (AM.prestige(s, k)) {
             resetNumWidths();
-            burst(k, barItems[k] && !barItems[k].b.hidden ? barItems[k].b : null);
+            const from = barItems[k] && !barItems[k].b.hidden ? barItems[k].b : null;
+            burst(k, from);
+            Sound.prestige(k);
+            if (from) { from._ft = 0; floatText(from, `+${fmt(gain)} ${L.cur}`); }
             if (first) { switchTab(`l${k}`); notify(`${L.cur}を手に入れました。${L.name}のタブで強化を買えます`, 4000); }
             syncSwitches();
             render(true);
@@ -338,12 +371,84 @@
         const r = from ? from.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
         const b = document.createElement('div');
         b.className = 'burst';
-        b.style.setProperty('--lc', `var(--l${k})`);
+        b.style.setProperty('--lc', k ? `var(--l${k})` : 'var(--accent)');
         b.style.left = `${r.left + r.width / 2}px`;
         b.style.top = `${r.top + r.height / 2}px`;
         document.body.appendChild(b);
         setTimeout(() => b.remove(), 900);
     }
+    // 押した所から、伸びた分の文字を浮かべる
+    function canFloat(from) {
+        const now = performance.now();
+        if (now - (from._ft || 0) < 200) return false;
+        from._ft = now;
+        return true;
+    }
+    function floatText(from, text) {
+        if (!text || !from || reduced() || document.hidden) return;
+        const r = from.getBoundingClientRect();
+        if (!r.width) return;
+        const el = document.createElement('div');
+        el.className = 'float num';
+        el.textContent = text;
+        el.style.left = `${r.left + r.width / 2}px`;
+        el.style.top = `${r.top}px`;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 950);
+    }
+    function ratioText(r) {
+        const v = r.toNumber();
+        if (v < 10) return v.toFixed(2);
+        if (v < 1000) return v.toFixed(1);
+        return fmt(r, 1);
+    }
+    const totalRate = () => AM.production(s).mul(AM.speed(s));
+    // 数が節目の桁に届いたとき
+    function bigMoment() {
+        flash($('n-val'), 'big');
+        burst(0, $('n-val'));
+    }
+
+    // ---- 長押しで続けて買う ----
+    // 押してすぐ離せば 1 回（click）。押し続けると少しあとから続けて買い、だんだん速くなる。
+    // 指を動かしてスクロールになったとき（pointercancel）や、ボタンから外れたときは止める。
+    const HOLD_DELAY = 400;
+    let hold = null;
+    function holdable(btn, buy) {
+        btn.classList.add('holdable');
+        btn.addEventListener('click', () => {
+            if (btn._held) { btn._held = false; return; }   // 長押しのあとの click は数えない
+            buy(0);
+        });
+        btn.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0) return;
+            stopHold();
+            btn._held = false;
+            const h = { btn, n: 0, timer: 0 };
+            const run = () => {
+                if (hold !== h) return;
+                h.n++;
+                btn._held = true;
+                buy(h.n);
+                h.timer = setTimeout(run, Math.max(45, 150 - h.n * 8));
+            };
+            h.timer = setTimeout(run, HOLD_DELAY);
+            hold = h;
+        });
+        btn.addEventListener('pointerleave', stopHold);
+        btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+    function stopHold() {
+        if (!hold) return;
+        clearTimeout(hold.timer);
+        const b = hold.btn;
+        hold = null;
+        setTimeout(() => { b._held = false; }, 60);
+        render(true);
+    }
+    ['pointerup', 'pointercancel', 'blur'].forEach((t) => window.addEventListener(t, stopHold));
+    window.addEventListener('pointermove', (e) => { if (hold && e.buttons === 0) stopHold(); });
+
     let lastExp = -1, lastPop = 0;
     function popNumber() {
         const e = s.n.gt(0) ? Math.floor(s.n.log10()) : 0;
@@ -437,7 +542,8 @@
         fxW[key] = Math.max(fxW[key] || 0, textW(t));
         return `<span class="num fw" style="min-width: ${fxW[key]}ch">${t}</span>`;
     }
-    const setDis = (el, v) => { if (el.disabled !== v) el.disabled = v; };
+    // 長押ししている間は、そのボタンを押せない形にしない（離したことが分からなくなるため）
+    const setDis = (el, v) => { if (hold && hold.btn === el) v = false; if (el.disabled !== v) el.disabled = v; };
     let lastRender = 0;
     function render(force = false) {
         const now = performance.now();
@@ -648,6 +754,11 @@
     function renderSettings() {
         document.querySelectorAll('#seg-notation button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === s.notation)));
         document.querySelectorAll('#seg-appearance button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === s.appearance)));
+        document.querySelectorAll('#seg-sound button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.v === 'on') === s.sound)));
+        const vol = $('volume');
+        if (document.activeElement !== vol && Number(vol.value) !== Math.round(s.volume * 100)) vol.value = String(Math.round(s.volume * 100));
+        vol.disabled = !s.sound;
+        setText($('volume-val'), `${Math.round(s.volume * 100)}`);
         const rows = [
             ['遊んだ時間', fmtTime(s.playTime)],
             ['これまでで最大の数', fmt(D(10).pow(s.bestLog))],
@@ -662,6 +773,16 @@
     // ---- 設定 ----
     document.querySelectorAll('#seg-notation button').forEach((b) => b.addEventListener('click', () => { s.notation = b.dataset.v; resetNumWidths(); saveGame(); render(true); }));
     document.querySelectorAll('#seg-appearance button').forEach((b) => b.addEventListener('click', () => { s.appearance = b.dataset.v; applyAppearance(); saveGame(); render(true); }));
+    document.querySelectorAll('#seg-sound button').forEach((b) => b.addEventListener('click', () => {
+        s.sound = b.dataset.v === 'on';
+        applySound();
+        Sound.sample();
+        saveGame();
+        render(true);
+    }));
+    $('volume').addEventListener('input', (e) => { s.volume = Number(e.target.value) / 100; applySound(); Sound.sample(); render(true); });
+    $('volume').addEventListener('change', () => saveGame());
+    function applySound() { Sound.set(s.sound, s.volume); }
     function applyAppearance() {
         const a = s ? s.appearance : 'system';
         if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a;
@@ -673,7 +794,7 @@
     if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyAppearance);
 
     $('save-now').addEventListener('click', () => saveGame(true));
-    $('buy-all').addEventListener('click', () => { if (AM.buyAllFactors(s)) render(true); });
+    $('buy-all').addEventListener('click', () => { if (AM.buyAllFactors(s)) { Sound.buyMax(0); render(true); } });
     $('export-file').addEventListener('click', () => {
         const blob = new Blob([SaveStore.toCode(serialize())], { type: 'text/plain' });
         const a = document.createElement('a');
@@ -711,6 +832,7 @@
             saveGame();
             syncSwitches();
             applyAppearance();
+            applySound();
             render(true);
             notify('読み込みました');
         } catch (err) {
@@ -963,7 +1085,10 @@
         const parts = [];
         c.forEach((id) => parts.push(`チャレンジ「${AM.CHALLENGES[id].name}」をクリアしました。${AM.CHALLENGES[id].reward}が上がります`));
         a.forEach((id) => parts.push(`実績「${AM.ACHIEVEMENTS.find((x) => x.id === id).name}」を手に入れました`));
-        if (c.length) { resetNumWidths(); burst(2, null); }
+        if (c.length) { resetNumWidths(); burst(2, null); Sound.fanfare(); }
+        else Sound.ach();
+        // 数の桁の実績（n6・n25 など）は、数そのものを光らせる
+        if (a.some((id) => /^n\d/.test(id))) bigMoment();
         notify(parts.join('。'), 4000);
         saveGame();
     }
@@ -972,6 +1097,7 @@
     function checkGoal() {
         if (s.reached && !s.goalShown) {
             s.goalShown = true;
+            Sound.fanfare();
             $('goal-body').textContent = `遊んだ時間 ${fmtTime(s.playTime)}。ここから先も、数はまだ大きくなります。`;
             openDialog($('dlg-goal'));
             saveGame();
@@ -1017,6 +1143,7 @@
         buildBars();
         const raw = await loadGame();
         applyAppearance();
+        applySound();
         SaveStore.persist();
         // 版が上がって初めて開いたとき
         if (raw && s.appVersion && s.appVersion !== APP_VERSION) {

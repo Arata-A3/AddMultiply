@@ -20,7 +20,7 @@
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary">
 <script>try { const a = JSON.parse(localStorage.getItem('addmultiply_save') || '{}').appearance; if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a; } catch (e) { }</script>
-<link rel="stylesheet" href="css/style.css?v=1.6">
+<link rel="stylesheet" href="css/style.css?v=1.7">
 </head>
 <body>
 <div id="app">
@@ -114,6 +114,15 @@
         </div>
       </div>
       <div class="card">
+        <h2>効果音</h2>
+        <div class="seg" id="seg-sound">
+          <button type="button" data-v="on"><b>鳴らす</b></button>
+          <button type="button" data-v="off"><b>鳴らさない</b></button>
+        </div>
+        <label class="vol"><span>音の大きさ</span><input type="range" id="volume" min="0" max="100" step="5" value="50"><span class="num" id="volume-val">50</span></label>
+        <p class="hint">育てる・強化のボタンは、押し続けると続けて買えます。</p>
+      </div>
+      <div class="card">
         <h2>記録</h2>
         <dl class="stats" id="stats"></dl>
       </div>
@@ -135,7 +144,7 @@
     </section>
   </main>
 
-  <footer class="foot"><button type="button" class="version" id="version">v1.6</button></footer>
+  <footer class="foot"><button type="button" class="version" id="version">v1.7</button></footer>
 </div>
 
 <dialog class="dlg" id="dlg-confirm">
@@ -185,10 +194,11 @@
 
 <div class="toast" id="toast" popover="manual"></div>
 
-<script src="lib/break_infinity.min.js?v=1.6"></script>
-<script src="js/game.js?v=1.6"></script>
-<script src="js/save-store.js?v=1.6"></script>
-<script src="js/version-history.js?v=1.6"></script>
-<script src="js/app.js?v=1.6"></script>
+<script src="lib/break_infinity.min.js?v=1.7"></script>
+<script src="js/game.js?v=1.7"></script>
+<script src="js/save-store.js?v=1.7"></script>
+<script src="js/version-history.js?v=1.7"></script>
+<script src="js/sound.js?v=1.7"></script>
+<script src="js/app.js?v=1.7"></script>
 </body>
 </html>
