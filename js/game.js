@@ -148,6 +148,8 @@
             goalShown: false,    // 届いたお知らせを出した
             notation: 'sci',
             appearance: 'system',
+            sound: true,         // 効果音
+            volume: 0.5,
             lastSeen: 0,
             ach: {},             // 手に入れた実績
             chal: 0,             // 挑んでいるチャレンジ（0 はなし）
@@ -186,6 +188,8 @@
         s.goalShown = !!p.goalShown;
         s.notation = p.notation === 'suffix' ? 'suffix' : 'sci';
         s.appearance = ['light', 'dark'].includes(p.appearance) ? p.appearance : 'system';
+        if (typeof p.sound === 'boolean') s.sound = p.sound;
+        if (p.volume !== undefined) s.volume = Math.min(1, Math.max(0, num(p.volume, 0.5)));
         s.lastSeen = Math.max(0, num(p.lastSeen));
         s.appVersion = typeof p.appVersion === 'string' ? p.appVersion : '';
         if (p.ach && typeof p.ach === 'object') ACHIEVEMENTS.forEach((a) => { if (p.ach[a.id]) s.ach[a.id] = 1; });

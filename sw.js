@@ -1,8 +1,8 @@
 // オフラインでも遊べるようにする。ページ類はネットワーク優先で、届かないときだけ保存したものを使う。
-const CACHE = 'addmultiply-v1.6';
+const CACHE = 'addmultiply-v1.7';
 const FILES = [
     './', 'index.html', 'css/style.css', 'version.json', 'manifest.webmanifest', 'icon.svg',
-    'lib/break_infinity.min.js', 'js/game.js', 'js/save-store.js', 'js/version-history.js', 'js/app.js',
+    'lib/break_infinity.min.js', 'js/game.js', 'js/save-store.js', 'js/version-history.js', 'js/sound.js', 'js/app.js',
 ];
 self.addEventListener('install', (e) => {
     e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting()));
