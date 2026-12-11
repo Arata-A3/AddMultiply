@@ -180,7 +180,7 @@ check('記録が保存から戻る', await ev(`(() => { const s = AM.makeDefault
 check('グラフのタブが出る', !(await ev(`document.querySelector('[data-tab=graph]').hidden`)));
 await ev(`(() => { const s = __am.s; s.seen = 1; s.playTime = 1800; s.hist.pts = []; s.hist.ev = [];
   for (let t = 0; t <= 1800; t += 10) { const r = t % 300; s.hist.pts.push([t, Math.round(r * 0.08 * (1 + t / 900) * 1000) / 1000]); if (r === 290) s.hist.ev.push([t + 5, 1]); }
-  s.n = AM.D('1e40'); s.open = 6; s.nums.forEach((x, i) => { x.v = AM.D(10 * (i + 1)); }); })()`);
+  s.n = AM.D('1e25'); s.open = 6; s.nums.forEach((x, i) => { x.v = AM.D(10 * (i + 1)); }); })()`);
 for (let i = 0; i < 4; i++) await ev(`__am.s.playTime += 1.2; __am.step()`);
 await ev(`__am.render(true)`);
 await sleep(600);
@@ -293,14 +293,18 @@ for (const id of Object.keys(AM.UP)) late.up[id] = AM.UP[id].max === 1 ? 1 : Mat
 late.cards = { 1: 2, 2: 2, 3: 2, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2, 9: 4 };
 late.slots = AM.SLOT_MAX;
 { const all = []; for (const [v, c] of Object.entries(late.cards)) for (let i = 0; i < c; i++) all.push(Number(v)); const b = AM.bestExpr(all.sort((a, b) => b - a).slice(0, AM.SLOT_MAX)); late.expr = { cards: b.cards, ops: b.ops }; }
-late.seen = 1; late.n = AM.D('1e5000'); late.bestLog = 5000;
+late.layers[2].amt = AM.D('1e8'); late.layers[2].total = late.layers[2].amt; late.layers[2].count = 20;
+late.layers[3].amt = AM.D('2e3'); late.layers[3].total = late.layers[3].amt; late.layers[3].count = 6;
+late.floors = 6;
+late.worlds = ['plain', 'solo', 'pair', 'plain'].map((r, i) => { const w = AM.makeWorld(r); w.n = AM.D(10).pow(40 + i * 30); w.open = AM.WR[r].open; w.grown = 500; return w; });
+late.seen = 3; late.n = AM.D('1e5000'); late.bestLog = 5000;
 const lateJson = JSON.stringify(late);
 await blank();
 await pre(`if (!sessionStorage.getItem('late')) { sessionStorage.setItem('late', '1'); localStorage.setItem('addmultiply_save', ${JSON.stringify(lateJson)}); }`);
 await open(URL0, 1500);
 await pre(null);
 errors.length = 0;
-for (const t of ['bal', 'calc', 'ach', 'graph', 'settings']) { await ev(`__am.switchTab('${t}'); __am.render(true)`); await sleep(100); }
+for (const t of ['bal', 'calc', 'split', 'tower', 'ach', 'graph', 'settings']) { await ev(`__am.switchTab('${t}'); __am.render(true)`); await sleep(100); }
 await ev(`AM.catchUp(__am.s, 86400 * 30); __am.render(true)`);
 const txt = await ev(`document.body.innerText`);
 check('NaN や Infinity が出ない', !/NaN|Infinity|undefined/.test(txt));
@@ -324,6 +328,48 @@ for (const v of ['9', '12', '9', '1234', '9', '1234']) {
     pos.push(await ev(`JSON.stringify([...document.querySelectorAll('#formula .fx-total, #formula .fx-f:nth-of-type(2), .factor .f-lv, .factor .buy1')].slice(0, 6).map(e => Math.round(e.getBoundingClientRect().x)))`));
 }
 check('桁が戻っても並びが動かない', pos[3] === pos[4] && pos[4] === pos[5], pos.join(' / '));
+
+// 分割と塔
+console.log('分割と塔');
+await ev(`document.querySelectorAll('dialog[open]').forEach(d => d.close()); __am.s = AM.fromSave(JSON.parse(${JSON.stringify(lateJson)})); Object.keys(__am.s.auto).forEach(k => __am.s.auto[k] = false); __am.switchTab('split')`);
+await sleep(150);
+check('分割と塔のタブが出る', await ev(`!document.querySelector('[data-tab=split]').hidden && !document.querySelector('[data-tab=tower]').hidden`));
+check('上に 3 つの段のボタンが出る', (await ev(`[...document.querySelectorAll('#prestige-bar .pb')].filter(e => !e.hidden).length`)) === 3);
+check('世界が 4 つ出る', (await ev(`[...document.querySelectorAll('#worlds .world')].filter(e => !e.hidden && !e.classList.contains('locked')).length`)) === 4);
+check('同じ決まりの小さい世界は効かないと出る', (await ev(`document.querySelectorAll('#worlds .w-eff.off').length`)) === 1);
+check('式の上に世界と塔の掛け算が出る', await ev(`/世界/.test(document.getElementById('formula').textContent) && /塔/.test(document.getElementById('formula').textContent)`));
+await shot('390x844-split');
+check('決まりのある世界は、選ぶボタンを畳む', await ev(`document.querySelector('#worlds .world:nth-child(1) .w-rules').hidden`));
+await click('#worlds .world:nth-child(1) .w-change');
+await click('#worlds .world:nth-child(1) .w-rules [data-r="steep"]');
+await sleep(450);
+check('育った世界の決まりを変える前に確かめる', await ev(`!!document.querySelector('#dlg-confirm[open]')`));
+await click('#confirm-yes');
+await sleep(150);
+check('決まりを変えると世界が最初からになる', await ev(`__am.s.worlds[0].rule === 'steep' && __am.s.worlds[0].t < 5`));
+check('種の強化が出る', (await ev(`document.querySelectorAll('#split-shop .up').length`)) === 4);
+check('分割の自動のスイッチが出る', await ev(`!document.querySelector('#split-autos .switch').hidden`));
+await ev(`__am.switchTab('tower')`);
+await sleep(150);
+check('塔の階が 8 つ出る', (await ev(`document.querySelectorAll('#floors .floor').length`)) === 8);
+check('建てた階が分かる', (await ev(`document.querySelectorAll('#floors .floor.built').length`)) === 6);
+await shot('390x844-tower');
+await click('#floors .floor.next .fl-build');
+await sleep(150);
+check('石で次の階を建てる', await ev(`__am.s.floors === 7 && __am.s.layers[3].amt.eq(1000)`));
+check('建てたあと次の階のボタンが動く', await ev(`!!document.querySelector('#floors .floor:nth-child(8).next')`));
+// 分割に進めるようになったばかり
+await ev(`(() => { const s = AM.makeDefault(); s.seen = 2; s.layers[1].count = 3; s.n = AM.D('1e31'); __am.s = s; __am.switchTab('split'); })()`);
+await sleep(150);
+check('世界の決まりを選ぶよう案内する', await ev(`/世界の決まり/.test(document.getElementById('guide-text').textContent)`));
+await click('#worlds .world:nth-child(1) .w-rules [data-r="plain"]');
+check('決まりを選ぶと世界が動き出す', await ev(`__am.s.worlds[0] && __am.s.worlds[0].rule === 'plain'`));
+await click('#prestige-bar .pb:nth-child(2)');
+await sleep(450);
+await click('#confirm-yes');
+await sleep(200);
+check('分割に進むと種が手に入る', await ev(`__am.s.layers[2].amt.gte(1) && __am.s.layers[2].count === 1 && __am.s.n.lt(1e3)`));
+check('世界は分割しても残る', await ev(`__am.s.worlds[0].rule === 'plain'`));
 
 // 5. 画面の写真
 console.log('画面の写真');

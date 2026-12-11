@@ -4,6 +4,8 @@
 //      数がそろっているほど掛け算は大きくなる（いちばん小さい数から育てるのが速い）。
 //   2. 演算: 数のカードと「+」「×」を並べて式を作る。左から順に計算した答えが、毎秒の生産に掛かる。
 //      1 のような小さい数は、掛けるより先に足したほうが大きい。
+//   3. 分割: 種で世界を作り、世界ごとに決まりを選ぶ。世界は裏で自動で育ち、決まりごとに違う効き目を本体に返す。
+//   4. 塔: 石で階を順に建てる。階ごとに、下の段の作業を自動にしたり強めたりする。
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) module.exports = factory(require('../lib/break_infinity.min.js'));
     else root.AM = factory(root.Decimal);
@@ -36,10 +38,12 @@
     const OPS = ['+', '×'];
 
     // ---- 段 ----
-    // 手に入る点 = floor((数の桁 / req)^pow)。
+    // 手に入る量 = floor((数の桁 / req)^pow)。exp があるときは floor(10^((数の桁 - req) / exp))（桁が増えるほど倍々に増える）。
     const LAYERS = [
         null,
         { key: 'calc', name: '演算', sub: '式を組む', cur: '点', req: 9, pow: 3 },
+        { key: 'split', name: '分割', sub: '世界を分ける', cur: '種', req: 30, pow: 3 },
+        { key: 'tower', name: '塔', sub: '階を建てる', cur: '石', req: 120, exp: 60 },
     ];
     const LAYER0 = { name: '均衡', sub: '数をそろえる' };
 
@@ -50,9 +54,100 @@
         { id: 'c_more', layer: 1, name: '掛ける数を増やす', max: 2, cost: (L) => D([12, 60][L] || 1e9), desc: (L) => (L < 2 ? `F の次に、掛ける数 ${NUM_NAMES[6 + L]} がただで使えるようになる` : 'G と H を使える') },
         { id: 'c_head', layer: 1, name: '先に進んでおく', max: 5, cost: (L) => D(4).mul(D(3).pow(L)), desc: (L) => `演算に進んだあと、最初から数を持って始める。今は ${fmtPlain(headStart(L))}` },
         { id: 'c_autoP', layer: 1, name: '自動で演算に進む', max: 1, cost: () => D(40), desc: () => '手に入る点が今持っている点を超えたら、自動で演算に進む' },
+        { id: 's_slot', layer: 2, name: '世界を増やす', max: 3, cost: (L) => D([2, 8, 40][L] || 1e9), desc: (L) => (L < 3 ? `世界の枠が ${L + 2} つになる` : '世界の枠は 4 つ') },
+        { id: 's_wstep', layer: 2, name: '世界の育つ量', max: Infinity, cost: (L) => D(2).pow(L), desc: () => '世界の中で 1 回育てると増える量が ×2 になる。点の強化「育てる量を増やす」も世界に効く' },
+        { id: 's_keepC', layer: 2, name: 'カードを残す', max: 1, cost: () => D(5), desc: () => '分割しても、カードと式の枠と式が残る' },
+        { id: 's_keepU', layer: 2, name: '点の強化を残す', max: 1, cost: () => D(15), desc: () => '分割しても、点の強化がすべて残る' },
     ];
     const UP = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
     function headStart(L) { return L ? 10 ** (2 * L) : START_N; }
+
+    // ---- 分割: 世界 ----
+    // 世界は小さな均衡の段を、いちばん小さい数から自動で育てて進む。決まりで使える数や値段が変わる。
+    // w = 世界の数の桁（log10）。効き目は w から決まる。
+    const WORLD_MAX = 4;
+    const WORLD_RULES = [
+        { id: 'plain', name: 'ふつうの世界', rule: '決まりなし。掛ける数は F まで使う', open: 6, rate: 1.18, gives: '本体の毎秒の生産が増える' },
+        { id: 'solo', name: 'A だけの世界', rule: '掛ける数は A だけ', open: 1, rate: 1.18, gives: '本体で 1 回育てると増える量が増える' },
+        { id: 'pair', name: '2 つの世界', rule: '掛ける数は A と B だけ', open: 2, rate: 1.18, gives: '演算に進んだときの点が増える' },
+        { id: 'steep', name: '険しい世界', rule: '育てる値段が 1 回ごとに ×1.6 になる', open: 6, rate: 1.6, gives: '分割したときの種が増える' },
+    ];
+    const WR = Object.fromEntries(WORLD_RULES.map((r) => [r.id, r]));
+    function makeWorld(rule = null) {
+        return { rule, n: D(START_N), nums: Array.from({ length: 6 }, () => D(1)), open: rule ? Math.min(NUM_START, WR[rule].open) : 0, grown: 0, t: 0 };
+    }
+    // 決まりごとの効き目（log10 で返す）。同じ決まりの世界が 2 つあっても、いちばん大きい世界だけが効く
+    const WORLD_EFFECT = {
+        plain: (w) => w / 2,       // 本体の生産 ×10^(w/2)
+        solo: (w) => w / 4,        // 本体の育てる量 ×10^(w/4)
+        pair: (w) => w / 8,        // 点 ×10^(w/8)
+        steep: (w) => w / 20,      // 種 ×10^(w/20)
+    };
+    function worldLog(wd) { return wd.n.gt(1) ? wd.n.log10() : 0; }
+    function worldEffectLog(s, id) {
+        let w = -1;
+        for (let i = 0; i < worldSlots(s); i++) { const wd = s.worlds[i]; if (wd && wd.rule === id) w = Math.max(w, worldLog(wd)); }
+        return w < 0 ? 0 : WORLD_EFFECT[id](w);
+    }
+    function worldSlots(s) { return s.seen >= 2 ? 1 + lv(s, 's_slot') : 0; }
+    function worldStep(s) { return D(2).pow(lv(s, 's_wstep') + lv(s, 'c_step')).mul(floorHas(s, 'f_world') ? 1000 : 1); }
+    function worldCost(wd) { return D(GROW_BASE).mul(D(WR[wd.rule].rate).pow(wd.grown)); }
+    function setWorldRule(s, i, rule) {
+        if (i < 0 || i >= worldSlots(s) || (rule !== null && !WR[rule])) return false;
+        if (s.worlds[i] && s.worlds[i].rule === rule) return false;
+        s.worlds[i] = makeWorld(rule);
+        return true;
+    }
+    function tickWorld(s, wd, dt) {
+        if (!wd.rule) return;
+        const R = WR[wd.rule];
+        wd.t += dt;
+        let l = 0;
+        for (let i = 0; i < wd.open; i++) l += wd.nums[i].log10();
+        wd.n = wd.n.add(Decimal.pow(10, Math.min(MAX_LOG, l)).mul(dt));
+        // 使える数を増やす
+        while (wd.open < R.open && wd.n.gte(NUM_OPEN_COST[wd.open] || Infinity)) { wd.n = wd.n.sub(NUM_OPEN_COST[wd.open]); wd.open += 1; }
+        // いちばん小さい数から育てる
+        const st = worldStep(s);
+        for (let k = 0; k < 300; k++) {
+            const c = worldCost(wd);
+            if (wd.n.lt(c)) break;
+            let m = 0;
+            for (let i = 1; i < wd.open; i++) if (wd.nums[i].lt(wd.nums[m])) m = i;
+            wd.n = wd.n.sub(c);
+            wd.nums[m] = wd.nums[m].add(st);
+            wd.grown += 1;
+        }
+    }
+
+    // ---- 塔: 階 ----
+    // 階は下から順に建てる。建てた階 1 つごとに毎秒の生産 ×FLOOR_MULT。
+    const FLOOR_MULT = 1e10;
+    const FLOORS = [
+        { id: 'f_calc', name: '演算の階', cost: 1, desc: '自動でカード・式の枠・点の強化を買い、いちばん大きくなる式に並べる' },
+        { id: 'f_seed', name: '種の階', cost: 3, desc: '分割したときの種が ×3 になる' },
+        { id: 'f_auto', name: '分割の階', cost: 10, desc: '手に入る種が持っている種を超えたら、自動で分割する' },
+        { id: 'f_mem', name: '記憶の階', cost: 30, desc: '塔を建てても、種の強化が残る' },
+        { id: 'f_world', name: '世界の階', cost: 100, desc: '世界の中で育つ量が ×1000 になる' },
+        { id: 'f_base', name: '土台の階', cost: 300, desc: '育てる値段の上がり方が、1 回ごとに ×1.18 から ×1.12 になる' },
+        { id: 'f_light', name: '光の階', cost: 1000, desc: '毎秒の生産が、持っている石の数の 10 乗倍になる' },
+        { id: 'f_top', name: 'てっぺん', cost: 5000, desc: '塔のいちばん上。毎秒の生産が 1e100 倍になる' },
+    ];
+    function floorHas(s, id) { const i = FLOORS.findIndex((f) => f.id === id); return i >= 0 && s.floors > i; }
+    function floorCost(s) { return s.floors < FLOORS.length ? D(FLOORS[s.floors].cost) : null; }
+    function buildFloor(s) {
+        const c = floorCost(s);
+        if (!c || s.layers[3].amt.lt(c)) return false;
+        s.layers[3].amt = s.layers[3].amt.sub(c);
+        s.floors += 1;
+        return true;
+    }
+    function towerLog(s) {
+        let l = s.floors * Math.log10(FLOOR_MULT);
+        if (floorHas(s, 'f_light')) l += 10 * s.layers[3].amt.max(1).log10();
+        if (floorHas(s, 'f_top')) l += 100;
+        return l;
+    }
 
     // ---- 実績 ----
     const ACH_MULT = 1.1;   // 実績 1 つごとに毎秒の生産に掛ける
@@ -73,6 +168,14 @@
         { id: 'n50', name: '50 桁', desc: '数を 1e50 にする', test: (s) => lg(s) >= 50 },
         { id: 'r1e6', name: '答えは百万', desc: '式の答えを 1e6 以上にする', test: (s) => exprValue(s) >= 1e6 },
         { id: 'n100', name: '100 桁', desc: '数を 1e100 にする', test: (s) => lg(s) >= 100 },
+        { id: 's1', name: 'はじめての分割', desc: '分割する', test: (s) => s.layers[2].count > 0 },
+        { id: 'wfull', name: '4 つの世界', desc: '世界を 4 つすべて動かす', test: (s) => worldSlots(s) >= 4 && s.worlds.slice(0, 4).every((w) => w && w.rule) },
+        { id: 'w20', name: '大きな世界', desc: 'どれかの世界の数を 1e20 にする', test: (s) => s.worlds.some((w) => w && worldLog(w) >= 20) },
+        { id: 'n200', name: '200 桁', desc: '数を 1e200 にする', test: (s) => lg(s) >= 200 },
+        { id: 't1', name: '1 階', desc: '塔の 1 階を建てる', test: (s) => s.floors >= 1 },
+        { id: 't4', name: '4 階', desc: '塔を 4 階まで建てる', test: (s) => s.floors >= 4 },
+        { id: 'n400', name: '400 桁', desc: '数を 1e400 にする', test: (s) => lg(s) >= 400 },
+        { id: 'top', name: 'てっぺん', desc: '塔のてっぺんを建てる', test: (s) => s.floors >= FLOORS.length },
     ];
     function achCount(s) { return ACHIEVEMENTS.reduce((n, a) => n + (s.ach[a.id] ? 1 : 0), 0); }
     function achLog(s) { return achCount(s) * Math.log10(ACH_MULT); }
@@ -100,13 +203,15 @@
             nums: Array.from({ length: NUM_COUNT }, () => ({ v: D(1), b: 0 })),   // v: 値、b: この回に育てた回数
             open: NUM_START,     // 使える掛ける数の個数
             grown: 0,            // この回に育てた回数の合計（値段が決まる）
-            layers: [null, { amt: D(0), total: D(0), count: 0, time: 0 }],
+            layers: [null, ...LAYERS.slice(1).map(() => ({ amt: D(0), total: D(0), count: 0, time: 0 }))],
             up: Object.fromEntries(UPGRADES.map((u) => [u.id, 0])),
             cards: { 1: 2 },     // 持っているカード（値: 枚数）
             slots: SLOT_START,   // 式の枠の数
             expr: { cards: [1, 1], ops: ['×'] },   // 式。cards は左から詰める。ops[i] は cards[i] と cards[i+1] の間
-            auto: { buy: true, l1: true },
-            seen: 0,             // 見えるようになった段（0〜1）
+            worlds: [],          // 分割の世界（決まりと育ち具合）
+            floors: 0,           // 建てた塔の階
+            auto: { buy: true, l1: true, calc: true, l2: true },
+            seen: 0,             // 見えるようになった段（0〜3）
             bestLog: 0,          // これまでの数の最大（log10）
             playTime: 0,
             notation: 'sci',
@@ -168,6 +273,17 @@
                 s.expr.cards.push(v);
             });
         }
+        if (Array.isArray(p.worlds)) s.worlds = p.worlds.slice(0, WORLD_MAX).map((x) => {
+            if (!x || !WR[x.rule]) return makeWorld(null);
+            const wd = makeWorld(x.rule);
+            wd.n = toDec(x.n);
+            if (Array.isArray(x.nums)) x.nums.slice(0, 6).forEach((v, i) => { const d = toDec(v); wd.nums[i] = d.lt(1) ? D(1) : d; });
+            wd.open = Math.min(WR[x.rule].open, Math.max(1, Math.floor(num(x.open, 1))));
+            wd.grown = Math.max(0, Math.floor(num(x.grown)));
+            wd.t = Math.max(0, num(x.t));
+            return wd;
+        });
+        s.floors = Math.min(FLOORS.length, Math.max(0, Math.floor(num(p.floors))));
         if (p.auto && typeof p.auto === 'object') Object.keys(s.auto).forEach((k) => { if (typeof p.auto[k] === 'boolean') s.auto[k] = p.auto[k]; });
         s.seen = Math.min(LAYERS.length - 1, Math.max(0, Math.floor(num(p.seen))));
         s.bestLog = Math.max(0, num(p.bestLog));
@@ -185,8 +301,9 @@
 
     // ---- 計算 ----
     const lv = (s, id) => s.up[id] || 0;
-    function step(s) { return D(2).pow(lv(s, 'c_step')); }
-    function growCost(s) { return D(GROW_BASE).mul(D(GROW_RATE).pow(s.grown)); }
+    function step(s) { return D(2).pow(lv(s, 'c_step')).mul(Decimal.pow(10, worldEffectLog(s, 'solo'))); }
+    function growRate(s) { return floorHas(s, 'f_base') ? 1.12 : GROW_RATE; }
+    function growCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)); }
     // 使える数をもう 1 つ増やす値段（ない、または点の強化で開くときは null）
     function openCost(s) {
         if (s.open >= 6) return null;
@@ -207,7 +324,7 @@
         return r;
     }
     function exprValue(s) { const e = activeExpr(s); return Math.max(1, evalExpr(e.cards, e.ops)); }
-    function logMult(s) { return Math.log10(exprValue(s)) + achLog(s); }
+    function logMult(s) { return Math.log10(exprValue(s)) + achLog(s) + worldEffectLog(s, 'plain') + towerLog(s); }
     const MAX_LOG = 1e15;
     function logProduction(s) { return Math.min(MAX_LOG, logMult(s) + logNumProduct(s)); }
     function production(s) { return Decimal.pow(10, logProduction(s)); }
@@ -229,7 +346,7 @@
     // 同じ数を買えるだけ育てる。値段は等比なので計算で出す。育てた回数を返す。
     function growMax(s, i) {
         if (i >= s.open) return 0;
-        const c = growCost(s), g = GROW_RATE;
+        const c = growCost(s), g = growRate(s);
         if (s.n.lt(c)) return 0;
         let k = Math.floor(s.n.mul(g - 1).div(c).add(1).log10() / Math.log10(g));
         if (!(k >= 1)) return grow(s, i) ? 1 : 0;
@@ -314,7 +431,11 @@
     }
 
     // ---- 段に進む ----
-    function gainMult() { return D(1); }
+    function gainMult(s, k) {
+        if (k === 1) return Decimal.pow(10, worldEffectLog(s, 'pair'));
+        if (k === 2) return Decimal.pow(10, worldEffectLog(s, 'steep')).mul(floorHas(s, 'f_seed') ? 3 : 1);
+        return D(1);
+    }
     const SOFTCAP = 4, SOFT_DIV = 3;
     function gainBase(r, p) {
         if (r <= SOFTCAP) return Math.pow(r, p);
@@ -328,13 +449,15 @@
     function pendingGain(s, k) {
         const L = LAYERS[k], ln = logN(s);
         if (!(ln >= L.req)) return D(0);
-        return D(gainBase(ln / L.req, L.pow)).mul(gainMult(s, k)).floor();
+        const base = L.exp ? Decimal.pow(10, (ln - L.req) / L.exp) : D(gainBase(ln / L.req, L.pow));
+        return base.mul(gainMult(s, k)).floor();
     }
-    // 次の 1 点が手に入る数（log10）
+    // 次の 1 つが手に入る数（log10）
     function nextGainLog(s, k) {
         const L = LAYERS[k];
         const g = pendingGain(s, k).add(1);
-        return L.req * gainBaseInv(g.div(gainMult(s, k)).log10(), L.pow);
+        const lb = g.div(gainMult(s, k)).log10();
+        return L.exp ? L.req + lb * L.exp : L.req * gainBaseInv(lb, L.pow);
     }
     function canPrestige(s, k) { return pendingGain(s, k).gte(1); }
     function prestige(s, k) {
@@ -346,9 +469,25 @@
         L.count += 1;
         L.time = 0;
         histEvent(s, k);
+        if (k >= 3) resetSplit(s);
+        if (k >= 2) resetCalc(s);
         resetRun(s);
         if (k > s.seen) s.seen = k;
+        if (k === 2) for (let i = 0; i < worldSlots(s); i++) if (!s.worlds[i]) s.worlds[i] = makeWorld(null);
         return true;
+    }
+    // 分割: 点・カード・式・点の強化が戻る（自動の 2 つは残す）
+    function resetCalc(s) {
+        const L = s.layers[1];
+        L.amt = D(0); L.total = D(0); L.time = 0;
+        if (!lv(s, 's_keepC')) { s.cards = { 1: 2 }; s.slots = SLOT_START; s.expr = { cards: [1, 1], ops: ['×'] }; }
+        if (!lv(s, 's_keepU')) UPGRADES.forEach((u) => { if (u.layer === 1 && u.id !== 'c_auto' && u.id !== 'c_autoP') s.up[u.id] = 0; });
+    }
+    // 塔: 種と種の強化が戻る（記憶の階があれば強化は残る）。世界の育ち具合は残り、枠が減った分の世界は休む
+    function resetSplit(s) {
+        const L = s.layers[2];
+        L.amt = D(0); L.total = D(0); L.time = 0;
+        if (!floorHas(s, 'f_mem')) UPGRADES.forEach((u) => { if (u.layer === 2) s.up[u.id] = 0; });
     }
     function resetRun(s) {
         // 戻る前と後を記録して、グラフで落ちる所がはっきり見えるようにする
@@ -399,6 +538,7 @@
         s.runTime += dt;
         for (let k = 1; k < LAYERS.length; k++) s.layers[k].time += dt;
         s.n = s.n.add(production(s).mul(dt));
+        for (let i = 0; i < worldSlots(s); i++) if (s.worlds[i]) tickWorld(s, s.worlds[i], dt);
         if (s.n.exponent > MAX_LOG) s.n = Decimal.pow(10, MAX_LOG);
         openNextFree(s);
         runAutos(s);
@@ -417,7 +557,34 @@
     }
     function runAutos(s) {
         if (lv(s, 'c_auto') && s.auto.buy) autoGrow(s);
+        if (floorHas(s, 'f_calc') && s.auto.calc) autoCalc(s);
+        if (floorHas(s, 'f_auto') && s.auto.l2) { const g = pendingGain(s, 2); if (g.gte(1) && g.gt(s.layers[2].amt)) { prestige(s, 2); return; } }
         if (lv(s, 'c_autoP') && s.auto.l1) { const g = pendingGain(s, 1); if (g.gte(1) && g.gt(s.layers[1].amt)) prestige(s, 1); }
+    }
+    // 演算の階: 点の強化 → 枠 → 大きいカードの順に買い、いちばん大きくなる式に並べる
+    function autoCalc(s) {
+        if (s.seen < 1) return;
+        let changed = false;
+        for (let g = 0; g < 60; g++) {
+            let b = false;
+            for (const u of UPGRADES) if (u.layer === 1 && buyUp(s, u.id)) b = true;
+            if (buySlot(s)) b = true;
+            const total = CARD_VALUES.reduce((a, v) => a + (s.cards[v] || 0), 0);
+            if (total < s.slots) { for (let v = 9; v >= 1; v--) if (buyCard(s, v)) { b = true; break; } }
+            else {
+                // 枠がいっぱいなら、いちばん小さいカードより大きいものを足す（式には大きい順に使う）
+                const lo = CARD_VALUES.find((v) => s.cards[v] > 0) || 1;
+                for (let v = 9; v > lo; v--) if (buyCard(s, v)) { b = true; break; }
+            }
+            if (!b) break;
+            changed = true;
+        }
+        if (changed || s.expr.cards.length < Math.min(s.slots, CARD_VALUES.reduce((a, v) => a + (s.cards[v] || 0), 0))) {
+            const all = [];
+            for (const v of CARD_VALUES) for (let i = 0; i < (s.cards[v] || 0); i++) all.push(v);
+            const best = bestExpr(all.sort((a, b) => b - a).slice(0, s.slots));
+            s.expr = { cards: best.cards, ops: best.ops };
+        }
     }
 
     // 裏に回っていた分をまとめて進める（自動の購入・演算も効くよう、いくつかに分ける）
@@ -440,12 +607,14 @@
         s.layers[u.layer].amt = s.layers[u.layer].amt.sub(upCost(s, id));
         s.up[id] += 1;
         openNextFree(s);
+        if (id === 's_slot') while (s.worlds.length < worldSlots(s)) s.worlds.push(makeWorld(null));
         return true;
     }
 
     return {
         Decimal, D, toDec, SAVE_VERSION, NUM_NAMES, NUM_COUNT, NUM_START, LAYERS, LAYER0, UPGRADES, UP,
-        CARD_VALUES, SLOT_MAX, OPS, ACHIEVEMENTS, ACH_MULT, HIST_MAX,
+        CARD_VALUES, SLOT_MAX, OPS, ACHIEVEMENTS, ACH_MULT, HIST_MAX, WORLD_RULES, WR, WORLD_MAX, FLOORS, FLOOR_MULT,
+        worldLog, worldEffectLog, worldSlots, worldStep, setWorldRule, makeWorld, floorHas, floorCost, buildFloor, towerLog, growRate, gainMult, autoCalc,
         makeDefault, fromSave, lv, step, growCost, openCost, openLimit, logNumProduct, evalExpr, exprValue, activeExpr, bestExpr,
         logMult, logProduction, production, growRatio, logN, grow, growMax, openNext, smallest, autoGrow,
         cardCost, buyCard, slotCost, buySlot, handCount, placeCard, removeCard, toggleOp, clearExpr,

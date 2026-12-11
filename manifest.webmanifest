@@ -1,7 +1,7 @@
 {
   "name": "AddMultiply",
   "short_name": "AddMultiply",
-  "description": "因子をそれぞれ育てて掛け合わせ、足し算から掛け算、累乗へと 4 段の転生で数を果てしなく大きくする放置ゲーム。",
+  "description": "掛ける数をそろえて育て、数のカードと + × で式を組み、決まりの違う世界を並べ、塔を建てる。考えるほど速く、数が果てしなく大きくなる放置ゲーム。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
