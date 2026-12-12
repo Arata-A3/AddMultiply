@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.3';
+    const APP_VERSION = '2.4';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -126,7 +126,7 @@
     function serialize() {
         s.lastSeen = Date.now();
         s.appVersion = APP_VERSION;
-        return JSON.stringify(s, (k, v) => (k === 'newAch' || k === 'migrated' ? undefined : v));
+        return JSON.stringify(s, (k, v) => (k === 'newAch' || k === 'migrated' || k === '_stall' ? undefined : v));
     }
     function saveGame(showNotify = false) {
         if (resetting || !s) return;
