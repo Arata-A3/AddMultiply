@@ -1,10 +1,13 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.2';
+    const APP_VERSION = '2.3';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    // 狭い画面（式を 1 行にまとめ、タブを下に出す）
+    const narrowMq = window.matchMedia('(max-width: 640px)');
 
     // ---- アイコン（SVG） ----
     const ICON_PATHS = {
@@ -27,6 +30,8 @@
         star: '<path d="M12 3l2.7 5.6 6.1.8-4.4 4.3 1 6.1L12 16.9l-5.4 2.9 1-6.1-4.4-4.3 6.1-.8z"/>',
         galaxy: '<circle cx="12" cy="12" r="1.6"/><path d="M12 5.5a6.5 6.5 0 0 1 6.5 6.5M12 18.5A6.5 6.5 0 0 1 5.5 12M18.5 12a9 9 0 0 1-9 9M5.5 12a9 9 0 0 1 9-9M9 12a3 3 0 0 1 3-3M15 12a3 3 0 0 1-3 3"/>',
         right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+        down: '<path d="M6 9l6 6 6-6"/>',
+        up: '<path d="M6 15l6-6 6 6"/>',
         flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
         chart: '<path d="M4 4v16h16"/><path d="M7.5 15l4-4.5 3 3L20 7"/>',
         balance: '<path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',
@@ -305,16 +310,15 @@
               <div class="lh-cur"><span class="lh-ic">${icon('worlds')}</span><div><div class="label">種</div><div class="value num" id="sd-amt"></div></div></div>
               <button type="button" class="btn btn-prestige" id="split-go"><span class="p-name">分割に進む</span><span class="p-gain num"></span></button>
             </div>
-            <p class="hint">分割に進むと、数と掛ける数に加えて、点・カード・式・点の強化が最初に戻ります。自動にする 2 つの強化と、種・種の強化・世界は残ります。</p>
+            <details class="more"><summary>分割に進むと何が戻る？${icon('down')}</summary><p class="hint">分割に進むと、数と掛ける数に加えて、点・カード・式・点の強化が最初に戻ります。自動にする 2 つの強化と、種・種の強化・世界は残ります。</p></details>
             <dl class="lh-stats">
               <div><dt>進んだ回数</dt><dd class="num" id="split-count"></dd></div>
               <div><dt>これまでの種</dt><dd class="num" id="split-total"></dd></div>
             </dl>
             <div class="lh-autos" id="split-autos"></div>
           </div>
-          <div class="card">
-            <h2>世界</h2>
-            <p class="hint">世界は、それぞれの決まりの中で数を自動で育てます。世界の数が大きいほど、決まりごとの効き目が強くなります。同じ決まりの世界が 2 つあると、大きいほうだけが効きます。決まりを変えると、その世界は最初からになります。</p>
+          <div class="card card-slim">
+            <details class="more"><summary><h2>世界</h2><span>しくみ</span>${icon('down')}</summary><p class="hint">世界は、それぞれの決まりの中で数を自動で育てます。世界の数が大きいほど、決まりごとの効き目が強くなります。同じ決まりの世界が 2 つあると、大きいほうだけが効きます。決まりを変えると、その世界は最初からになります。</p></details>
           </div>
           <div class="worlds" id="worlds"></div>
           <div class="shop-head"><h2>種で買う</h2></div>
@@ -412,7 +416,7 @@
               <div class="lh-cur"><span class="lh-ic">${icon('tower')}</span><div><div class="label">石</div><div class="value num" id="st-amt"></div></div></div>
               <button type="button" class="btn btn-prestige" id="tower-go"><span class="p-name">塔に進む</span><span class="p-gain num"></span></button>
             </div>
-            <p class="hint">塔に進むと、数・点・カード・式・種と、種の強化が最初に戻ります。石・建てた階・世界は残ります。</p>
+            <details class="more"><summary>塔に進むと何が戻る？${icon('down')}</summary><p class="hint">塔に進むと、数・点・カード・式・種と、種の強化が最初に戻ります。石・建てた階・世界は残ります。</p></details>
             <dl class="lh-stats">
               <div><dt>進んだ回数</dt><dd class="num" id="tower-count"></dd></div>
               <div><dt>建てた階</dt><dd class="num" id="tower-floors"></dd></div>
@@ -420,8 +424,7 @@
             </dl>
           </div>
           <div class="card">
-            <h2>塔</h2>
-            <p class="hint">石で、下の階から順に建てます。建てた階は塔に進んでも残ります。階 1 つごとに毎秒の生産が ×${fmt(AM.FLOOR_MULT)} になり、それぞれの階の働きも加わります。</p>
+            <details class="more"><summary><h2>塔</h2><span>しくみ</span>${icon('down')}</summary><p class="hint">石で、下の階から順に建てます。建てた階は塔に進んでも残ります。階 1 つごとに毎秒の生産が ×${fmt(AM.FLOOR_MULT)} になり、それぞれの階の働きも加わります。</p></details>
             <div class="floors" id="floors"></div>
           </div>`;
         $('tower-go').addEventListener('click', () => doPrestige(3));
@@ -537,18 +540,20 @@
         { icon: 'worlds', go: '分割に進む', done: '分割に進んだ', tab: 'split', lose: '数・掛ける数・点・カード・式・点の強化', first: '種を手に入れました。分割のタブで、世界の決まりを選ぼう' },
         { icon: 'tower', go: '塔に進む', done: '塔に進んだ', tab: 'tower', lose: '数・点・カード・式・種・種の強化', first: '石を手に入れました。塔のタブで、1 階を建てよう' },
     ];
-    // 上の「〜に進む」
+    // 上の「〜に進む」。狭い画面では通貨の名前だけの細いボタンになる
     const bars = [];
+    const goTry = (k) => (narrowMq.matches ? `上の「${LAYERS[k].cur}」のボタンで、${LUI[k].go.replace('進む', '進んでみよう')}` : `上の「${LUI[k].go}」を押してみよう`);
+    const goRef = (k) => (narrowMq.matches ? `上の「${LAYERS[k].cur}」のボタン` : `上の「${LUI[k].go}」ボタン`);
     function buildBar() {
         for (let k = 1; k < LAYERS.length; k++) {
             const b = document.createElement('button');
             b.type = 'button';
             b.className = 'pb';
             b.style.setProperty('--lc', `var(--l${k})`);
-            b.innerHTML = `<span class="pb-ic">${icon(LUI[k].icon)}</span><span class="pb-text"><span class="pb-name">${LUI[k].go}</span><span class="pb-gain num"></span><span class="pb-next num"></span></span>`;
+            b.innerHTML = `<span class="pb-ic">${icon(LUI[k].icon)}</span><span class="pb-text"><span class="pb-name">${LUI[k].go}</span><span class="pb-gain num"></span><span class="pb-next num"></span></span><span class="pb-short num"></span>`;
             b.addEventListener('click', () => doPrestige(k));
             $('prestige-bar').appendChild(b);
-            bars[k] = { b, gain: b.querySelector('.pb-gain'), next: b.querySelector('.pb-next') };
+            bars[k] = { b, gain: b.querySelector('.pb-gain'), next: b.querySelector('.pb-next'), short: b.querySelector('.pb-short') };
         }
     }
 
@@ -707,7 +712,7 @@
     function guideInfo() {
         const ln = AM.logN(s), L = LAYERS[1];
         if (s.layers[1].count === 0) {
-            if (AM.canPrestige(s, 1)) return { text: '上の「演算に進む」を押してみよう。数と掛ける数が最初に戻る代わりに、点が手に入ります', prog: 1 };
+            if (AM.canPrestige(s, 1)) return { text: `${goTry(1)}。数と掛ける数が最初に戻る代わりに、点が手に入ります`, prog: 1 };
             if (s.grown === 0 && s.n.gte(AM.growCost(s))) return { text: '「育てる」を押して、掛ける数を大きくしよう。掛けた数だけ、数が毎秒増えます', prog: 1, tab: 'bal' };
             const oc = AM.openCost(s);
             if (oc && s.n.gte(oc)) return { text: `掛ける数 ${NUM_NAMES[s.open]} を使えるようにしよう。掛ける数が 1 つ増えます`, prog: 1, tab: 'bal' };
@@ -728,7 +733,7 @@
         if (s.seen >= 3 && fc && s.layers[3].amt.gte(fc)) return { text: `塔のタブで、次の階「${AM.FLOORS[s.floors].name}」を建てよう`, prog: 1, tab: 'tower' };
         for (let k = LAYERS.length - 1; k >= 2; k--) {
             if (s.seen >= k && s.layers[k].count === 0) {
-                if (AM.canPrestige(s, k)) return { text: `上の「${LUI[k].go}」を押してみよう。${LUI[k].lose}が最初に戻る代わりに、${LAYERS[k].cur}が手に入ります`, prog: 1 };
+                if (AM.canPrestige(s, k)) return { text: `${goTry(k)}。${LUI[k].lose}が最初に戻る代わりに、${LAYERS[k].cur}が手に入ります`, prog: 1 };
                 return { text: `数が ${fmtLog(LAYERS[k].req)} になると、${LAYERS[k].name}に進めます${eta(LAYERS[k].req)}`, prog: Math.max(0, ln) / LAYERS[k].req };
             }
         }
@@ -770,7 +775,7 @@
         $('layer-ic').innerHTML = icon(LUI[k].icon);
         $('layer-get').textContent = `${LAYERS[k].cur}が手に入る`;
         $('layer-flow').style.setProperty('--lc', `var(--l${k})`);
-        $('layer-body').textContent = `${INTRO[k]}上の「${LUI[k].go}」ボタンから行えます。`;
+        $('layer-body').textContent = `${INTRO[k]}${goRef(k)}から行えます。`;
         openDialog($('dlg-layer'));
     }
     $('layer-close').addEventListener('click', () => closeDialog($('dlg-layer')));
@@ -826,6 +831,9 @@
             setDis(bar.b, !can);
             setText(bar.gain, can ? `${LAYERS[k].cur} +${fmt(g)}` : `数が ${fmtLog(LAYERS[k].req)} になると`);
             setText(bar.next, can ? `数 ${fmtLog(AM.nextGainLog(s, k))} で 1 増える` : '');
+            setText(bar.short, can ? `${LAYERS[k].cur} +${fmt(g)}` : `${LAYERS[k].cur} ${fmtLog(LAYERS[k].req)} から`);
+            const al = `${LUI[k].go}。${can ? `${LAYERS[k].cur} +${fmt(g)}` : `数が ${fmtLog(LAYERS[k].req)} になると進めます`}`;
+            if (bar.b.getAttribute('aria-label') !== al) bar.b.setAttribute('aria-label', al);
         }
         $('prestige-bar').hidden = s.seen < 1;
 
@@ -839,20 +847,38 @@
         renderSpark();
     }
 
+    // 生産の式。狭い画面では掛ける数をまとめた 1 行にし、押すと全部を出す
+    let fxOpen = false;
     function renderFormula() {
-        const vals = [];
-        for (let i = 0; i < s.open; i++) vals.push(`<span class="fx-f" style="color: var(--f${i})"><small>${NUM_NAMES[i]}</small><b>${fxNum('f' + i, fmt(s.nums[i].v))}</b></span>`);
-        let html = vals.join('<i>×</i>');
-        const ev = AM.exprValue(s), la = AM.achLog(s);
-        if (s.seen >= 1) html += `<i>×</i>${fxNum('ex', fmtSmall(ev))}<small>式の答え</small>`;
-        if (la > 0) html += `<i>×</i>${fxNum('la', fmt(D(10).pow(la), 2))}<small>実績</small>`;
-        const lw = AM.worldEffectLog(s, 'plain'), lt = AM.towerLog(s);
-        if (lw > 0) html += `<i>×</i>${fxNum('lw', fmt(D(10).pow(lw), 2))}<small>世界</small>`;
-        if (lt > 0) html += `<i>×</i>${fxNum('lt', fmt(D(10).pow(lt), 2))}<small>塔</small>`;
-        html += `<span class="fx-total"><i>=</i> 毎秒 <b>${fxNum('tot', fmt(totalRate(), 1))}</b></span>`;
+        const compact = narrowMq.matches && !fxOpen;
+        const term = (key, label, val, color) => `<span class="fx-k"${color ? ` style="color: ${color}"` : ''}><small>${label}</small><b>${fxNum(key, val)}</b></span>`;
+        const items = [];
+        if (compact) {
+            let p = D(1);
+            for (let i = 0; i < s.open; i++) p = p.mul(s.nums[i].v);
+            items.push(term('fp', s.open > 1 ? `${NUM_NAMES[0]}〜${NUM_NAMES[s.open - 1]}` : NUM_NAMES[0], fmt(p, 2)));
+        } else {
+            for (let i = 0; i < s.open; i++) items.push(term('f' + i, NUM_NAMES[i], fmt(s.nums[i].v), `var(--f${i})`));
+        }
+        const la = AM.achLog(s), lw = AM.worldEffectLog(s, 'plain'), lt = AM.towerLog(s);
+        if (s.seen >= 1) items.push(term('ex', compact ? '式' : '式の答え', fmtSmall(AM.exprValue(s))));
+        if (la > 0) items.push(term('la', '実績', fmt(D(10).pow(la), 2)));
+        if (lw > 0) items.push(term('lw', '世界', fmt(D(10).pow(lw), 2)));
+        if (lt > 0) items.push(term('lt', '塔', fmt(D(10).pow(lt), 2)));
+        let html = items.map((t, i) => (i ? `<span class="fx-item"><i>×</i>${t}</span>` : `<span class="fx-item">${t}</span>`)).join('');
+        if (!compact) html += `<span class="fx-total"><i>=</i> 毎秒 <b>${fxNum('tot', fmt(totalRate(), 1))}</b></span>`;
+        if (narrowMq.matches) html += `<span class="fx-more">${fxOpen ? 'たたむ' : '全部'}${icon(fxOpen ? 'up' : 'down')}</span>`;
         const f = $('formula');
         if (f.dataset.h !== html) { f.dataset.h = html; f.innerHTML = html; }
+        f.classList.toggle('compact', compact);
+        f.classList.toggle('tap', narrowMq.matches);
+        if (narrowMq.matches) { f.setAttribute('role', 'button'); f.tabIndex = 0; f.setAttribute('aria-expanded', String(fxOpen)); }
+        else { f.removeAttribute('role'); f.removeAttribute('tabindex'); f.removeAttribute('aria-expanded'); }
     }
+    function toggleFormula() { if (!narrowMq.matches) return; fxOpen = !fxOpen; renderFormula(); }
+    $('formula').addEventListener('click', toggleFormula);
+    $('formula').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleFormula(); } });
+    narrowMq.addEventListener('change', () => render(true));
 
     function ratioPlain(r) {
         const v = r.toNumber();

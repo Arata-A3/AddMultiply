@@ -99,7 +99,7 @@ await sleep(450);
 await shot('390x844-layer');
 await click('#layer-close');
 check('説明を閉じられる', !(await ev(`document.getElementById('dlg-layer').open`)));
-check('案内が演算に進むのを勧める', /演算に進む/.test(await ev(`document.getElementById('guide-text').textContent`)));
+check('案内が演算に進むのを勧める', /演算に進/.test(await ev(`document.getElementById('guide-text').textContent`)));
 await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.render(true)`);
 
 // 2. 均衡: 掛ける数を育てる
@@ -325,7 +325,7 @@ await ev(`Object.keys(__am.s.auto).forEach(k => __am.s.auto[k] = false); __am.sw
 const pos = [];
 for (const v of ['9', '12', '9', '1234', '9', '1234']) {
     await ev(`__am.s.nums[0].v = AM.D('${v}'); __am.s.nums[0].b = Number('${v}') > 100 ? 1234 : 9; __am.render(true)`);
-    pos.push(await ev(`JSON.stringify([...document.querySelectorAll('#formula .fx-total, #formula .fx-f:nth-of-type(2), .factor .f-lv, .factor .buy1')].slice(0, 6).map(e => Math.round(e.getBoundingClientRect().x)))`));
+    pos.push(await ev(`JSON.stringify([...document.querySelectorAll('#formula .fx-total, #formula .fx-item:nth-child(2), .factor .f-lv, .factor .buy1')].slice(0, 6).map(e => Math.round(e.getBoundingClientRect().x)))`));
 }
 check('桁が戻っても並びが動かない', pos[3] === pos[4] && pos[4] === pos[5], pos.join(' / '));
 
@@ -371,11 +371,27 @@ await sleep(200);
 check('分割に進むと種が手に入る', await ev(`__am.s.layers[2].amt.gte(1) && __am.s.layers[2].count === 1 && __am.s.n.lt(1e3)`));
 check('世界は分割しても残る', await ev(`__am.s.worlds[0].rule === 'plain'`));
 
+// スマホの形: 式は 1 行にまとまり、押すと全部出る。タブは下
+console.log('スマホの形');
+await ev(`__am.switchTab('bal')`);
+await sleep(150);
+check('式がまとまって出る', await ev(`document.getElementById('formula').classList.contains('compact') && /A〜/.test(document.getElementById('formula').textContent) && !document.querySelector('#formula .fx-total')`));
+await click('#formula');
+check('式を押すと全部出る', await ev(`!!document.querySelector('#formula .fx-total') && /たたむ/.test(document.getElementById('formula').textContent)`));
+await click('#formula');
+check('もう一度押すとたたむ', await ev(`document.getElementById('formula').classList.contains('compact')`));
+check('タブが画面の下にある', await ev(`(() => { const r = document.getElementById('tabs').getBoundingClientRect(); return r.bottom >= innerHeight - 2 && r.bottom <= innerHeight + 1; })()`));
+check('進むボタンが 1 行に収まる', await ev(`(() => { const bs = [...document.querySelectorAll('.pb:not([hidden])')]; return bs.length >= 2 && new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size === 1 && bs.every(b => b.offsetHeight <= 34); })()`));
+await size(1366, 768);
+await sleep(100);
+check('広い画面では式を全部出す', await ev(`__am.render(true), !!document.querySelector('#formula .fx-total') && !document.querySelector('#formula .fx-more')`));
+await size(390, 844);
+
 // 5. 画面の写真
 console.log('画面の写真');
 for (const [name, ww, hh] of [['390x844', 390, 844], ['360x640', 360, 640], ['844x390', 844, 390], ['1366x768', 1366, 768]]) {
     await size(ww, hh);
-    for (const t of ['bal', 'calc']) {
+    for (const t of ['bal', 'calc', 'split', 'tower']) {
         await ev(`__am.s.n = AM.D('1.23e4567'); __am.switchTab('${t}'); __am.render(true); document.getElementById('panes').scrollTop = 0`);
         await sleep(150);
         const over = await ev(`document.documentElement.scrollWidth > innerWidth`);
