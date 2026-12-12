@@ -272,6 +272,25 @@ await sleep(450);
 await click('#confirm-yes');
 await sleep(200);
 check('セーブコードを読み込める', Math.abs((await ev(`__am.s.n.log10()`)) - 42) < 0.5);
+// 予備の一覧から、読み込む前に戻す
+await ev(`document.querySelectorAll('dialog[open]').forEach(d => d.close())`);
+await click('#snaps-open');
+await sleep(450);
+check('予備の一覧に読み込む前がある', await ev(`document.getElementById('dlg-snaps').open && /読み込む前/.test(document.getElementById('snap-list').textContent) && /数 /.test(document.getElementById('snap-list').textContent)`));
+await shot('390x844-snaps');
+await ev(`[...document.querySelectorAll('#snap-list li')].find(li => /読み込む前/.test(li.textContent)).querySelector('button').click()`);
+await sleep(450);
+await click('#confirm-yes');
+await sleep(200);
+check('予備から戻せる', (await ev(`__am.s.n.log10()`)) < 30);
+check('戻す前の状態も予備に残る', await ev(`JSON.parse(localStorage.getItem('addmultiply_snaps')).some(x => x.kind === 'restore' && AM.D(JSON.parse(x.json).n).log10() > 40)`));
+// 書き出しの記録
+check('まだ書き出していないと出す', await ev(`/まだ書き出していません/.test(document.getElementById('save-exported').textContent)`));
+await ev(`__am.s.playTime = 4000; __am.remindExport()`);
+check('しばらく書き出していなければ勧める', /書き出しておくと安心/.test(await ev(`document.getElementById('toast').textContent`)));
+await click('#copy-code');
+await sleep(200);
+check('書き出した日を出す', await ev(`/最後に書き出した日/.test(document.getElementById('save-exported').textContent) && !document.getElementById('save-card').classList.contains('stale')`));
 // すべて消す。段の説明が開いていれば閉じる
 await ev(`document.querySelectorAll('dialog[open]').forEach(d => d.close())`);
 await click('#hard-reset');
@@ -279,7 +298,17 @@ await sleep(450);
 await click('#confirm-yes');
 await sleep(1500);
 check('すべて消すと最初から', (await ev(`__am.s.n.toNumber()`)) < 100);
-check('予備も消える', (await ev(`Object.keys(localStorage).filter(k => k.startsWith('addmultiply_save') && /1e42/.test(localStorage.getItem(k))).length`)) === 0);
+check('消す前の状態は予備に残る', await ev(`JSON.parse(localStorage.getItem('addmultiply_snaps')).some(x => x.kind === 'reset')`));
+// 別のタブで開いたら、このタブは保存をやめる
+await ev(`__am.s.n = AM.D(12345); localStorage.setItem('addmultiply_tab', 'other'); window.dispatchEvent(new StorageEvent('storage', { key: 'addmultiply_tab', newValue: 'other' }))`);
+await sleep(450);
+check('別のタブで開いたと出す', await ev(`document.getElementById('dlg-tab').open`));
+await ev(`__am.saveGame()`);
+check('別のタブで開いたら保存しない', !/12345/.test(await ev(`localStorage.getItem('addmultiply_save')`)));
+await shot('390x844-tab');
+await click('#tab-here');
+await sleep(1500);
+check('このタブで続けられる', await ev(`!document.getElementById('dlg-tab').open && localStorage.getItem('addmultiply_tab') !== 'other'`));
 
 
 // 4. 先まで進んだ状態

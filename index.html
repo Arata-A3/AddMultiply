@@ -20,7 +20,7 @@
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary">
 <script>try { const a = JSON.parse(localStorage.getItem('addmultiply_save') || '{}').appearance; if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a; } catch (e) { }</script>
-<link rel="stylesheet" href="css/style.css?v=2.4">
+<link rel="stylesheet" href="css/style.css?v=2.5">
 </head>
 <body>
 <div id="app">
@@ -114,25 +114,27 @@
         <h2>記録</h2>
         <dl class="stats" id="stats"></dl>
       </div>
-      <div class="card">
+      <div class="card" id="save-card">
         <h2>セーブ</h2>
         <p class="hint">自動で保存し、予備も残しています。ブラウザのデータを消すときや、別の端末で続けるときは書き出してください。</p>
+        <p class="save-info"><b id="save-exported"></b><span id="save-keep"></span></p>
         <div class="btn-row">
           <button type="button" class="btn" id="save-now"><span data-icon="save"></span>今すぐ保存</button>
           <button type="button" class="btn" id="export-file"><span data-icon="download"></span>ファイルに書き出す</button>
           <button type="button" class="btn" id="copy-code"><span data-icon="copy"></span>セーブコードをコピー</button>
           <button type="button" class="btn" id="import-open"><span data-icon="upload"></span>読み込む</button>
+          <button type="button" class="btn" id="snaps-open"><span data-icon="history"></span>予備から戻す</button>
         </div>
       </div>
       <div class="card danger">
         <h2>はじめから</h2>
-        <p class="hint">すべての進み具合を消して、最初からやり直します。元に戻せません。</p>
+        <p class="hint">すべての進み具合を消して、最初からやり直します。消す前の状態は、セーブの「予備から戻す」で戻せます。</p>
         <button type="button" class="btn btn-danger" id="hard-reset"><span data-icon="reset"></span>すべて消してやり直す</button>
       </div>
     </section>
   </main>
 
-  <footer class="foot"><button type="button" class="version" id="version">v2.4</button></footer>
+  <footer class="foot"><button type="button" class="version" id="version">v2.5</button></footer>
 </div>
 
 <dialog class="dlg" id="dlg-confirm">
@@ -156,6 +158,19 @@
 </dialog>
 
 
+<dialog class="dlg" id="dlg-snaps">
+  <h2>予備から戻す</h2>
+  <p class="hint">選んだときの状態に戻します。今の進み具合も予備に残すので、あとからまた戻せます。</p>
+  <ul class="snap-list" id="snap-list"></ul>
+  <div class="btn-row end"><button type="button" class="btn" id="snaps-close">閉じる</button></div>
+</dialog>
+
+<dialog class="dlg" id="dlg-tab">
+  <h2>別のタブで開いています</h2>
+  <p>進み具合がずれないよう、このタブでは保存と進行を止めました。</p>
+  <div class="btn-row end"><button type="button" class="btn btn-primary" id="tab-here">このタブで続ける</button></div>
+</dialog>
+
 <dialog class="dlg" id="dlg-layer">
   <h2 id="layer-title"></h2>
   <div class="flow" id="layer-flow">
@@ -176,11 +191,11 @@
 
 <div class="toast" id="toast" popover="manual"></div>
 
-<script src="lib/break_infinity.min.js?v=2.4"></script>
-<script src="js/game.js?v=2.4"></script>
-<script src="js/save-store.js?v=2.4"></script>
-<script src="js/version-history.js?v=2.4"></script>
-<script src="js/sound.js?v=2.4"></script>
-<script src="js/app.js?v=2.4"></script>
+<script src="lib/break_infinity.min.js?v=2.5"></script>
+<script src="js/game.js?v=2.5"></script>
+<script src="js/save-store.js?v=2.5"></script>
+<script src="js/version-history.js?v=2.5"></script>
+<script src="js/sound.js?v=2.5"></script>
+<script src="js/app.js?v=2.5"></script>
 </body>
 </html>
