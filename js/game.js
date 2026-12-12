@@ -53,7 +53,7 @@
         { id: 'c_auto', layer: 1, name: '自動で育てる', max: 1, cost: () => D(6), desc: () => 'いちばん小さい数から、自動で育て続ける。使える数も自動で増やす' },
         { id: 'c_more', layer: 1, name: '掛ける数を増やす', max: 2, cost: (L) => D([12, 60][L] || 1e9), desc: (L) => (L < 2 ? `F の次に、掛ける数 ${NUM_NAMES[6 + L]} がただで使えるようになる` : 'G と H を使える') },
         { id: 'c_head', layer: 1, name: '先に進んでおく', max: 5, cost: (L) => D(4).mul(D(3).pow(L)), desc: (L) => `演算に進んだあと、最初から数を持って始める。今は ${fmtPlain(headStart(L))}` },
-        { id: 'c_autoP', layer: 1, name: '自動で演算に進む', max: 1, cost: () => D(40), desc: () => '手に入る点が今持っている点を超えたら、自動で演算に進む' },
+        { id: 'c_autoP', layer: 1, name: '自動で演算に進む', max: 1, cost: () => D(40), desc: () => '手に入る点が今持っている点を超えたとき、または手に入る点がしばらく増えなくなったとき、自動で演算に進む' },
         { id: 's_slot', layer: 2, name: '世界を増やす', max: 3, cost: (L) => D([2, 8, 40][L] || 1e9), desc: (L) => (L < 3 ? `世界の枠が ${L + 2} つになる` : '世界の枠は 4 つ') },
         { id: 's_wstep', layer: 2, name: '世界の育つ量', max: Infinity, cost: (L) => D(2).pow(L), desc: () => '世界の中で 1 回育てると増える量が ×2 になる。点の強化「育てる量を増やす」も世界に効く' },
         { id: 's_keepC', layer: 2, name: 'カードを残す', max: 1, cost: () => D(5), desc: () => '分割しても、カードと式の枠と式が残る' },
@@ -126,12 +126,12 @@
     const FLOORS = [
         { id: 'f_calc', name: '演算の階', cost: 1, desc: '自動でカード・式の枠・点の強化を買い、いちばん大きくなる式に並べる' },
         { id: 'f_seed', name: '種の階', cost: 3, desc: '分割したときの種が ×3 になる' },
-        { id: 'f_auto', name: '分割の階', cost: 10, desc: '手に入る種が持っている種を超えたら、自動で分割する' },
+        { id: 'f_auto', name: '分割の階', cost: 10, desc: '手に入る種が持っている種を超えたとき、または手に入る種がしばらく増えなくなったとき、自動で分割する' },
         { id: 'f_mem', name: '記憶の階', cost: 30, desc: '塔を建てても、種の強化が残る' },
-        { id: 'f_world', name: '世界の階', cost: 100, desc: '世界の中で育つ量が ×1000 になる' },
+        { id: 'f_world', name: '世界の階', cost: 50, desc: '世界の中で育つ量が ×1000 になる' },
         { id: 'f_base', name: '土台の階', cost: 300, desc: '育てる値段の上がり方が、1 回ごとに ×1.18 から ×1.12 になる' },
         { id: 'f_light', name: '光の階', cost: 1000, desc: '毎秒の生産が、持っている石の数の 10 乗倍になる' },
-        { id: 'f_top', name: 'てっぺん', cost: 5000, desc: '塔のいちばん上。毎秒の生産が 1e100 倍になる' },
+        { id: 'f_top', name: 'てっぺん', cost: 20000, desc: '塔のいちばん上。毎秒の生産が 1e100 倍になる' },
     ];
     function floorHas(s, id) { const i = FLOORS.findIndex((f) => f.id === id); return i >= 0 && s.floors > i; }
     function floorCost(s) { return s.floors < FLOORS.length ? D(FLOORS[s.floors].cost) : null; }
@@ -431,8 +431,9 @@
     }
 
     // ---- 段に進む ----
+    const POINT_MULT = 1.5;   // 点はいつもこの倍率で手に入る
     function gainMult(s, k) {
-        if (k === 1) return Decimal.pow(10, worldEffectLog(s, 'pair'));
+        if (k === 1) return Decimal.pow(10, worldEffectLog(s, 'pair')).mul(POINT_MULT);
         if (k === 2) return Decimal.pow(10, worldEffectLog(s, 'steep')).mul(floorHas(s, 'f_seed') ? 3 : 1);
         return D(1);
     }
@@ -555,11 +556,22 @@
             if (ln >= LAYERS[k].req || s.layers[k].count > 0) { s.seen = k; break; }
         }
     }
+    // 自動で進むか: 手に入る量が持っている量を超えたとき、または手に入る量が AUTO_STALL 秒増えていないとき
+    const AUTO_STALL = 30;
+    function autoReady(s, k) {
+        const g = pendingGain(s, k);
+        if (g.lt(1)) return false;
+        if (g.gt(s.layers[k].amt)) return true;
+        const m = s._stall || (s._stall = {});
+        const t = s.layers[k].time;
+        if (!m[k] || g.gt(m[k].g) || t < m[k].t) m[k] = { g, t };
+        return t - m[k].t >= AUTO_STALL;
+    }
     function runAutos(s) {
         if (lv(s, 'c_auto') && s.auto.buy) autoGrow(s);
         if (floorHas(s, 'f_calc') && s.auto.calc) autoCalc(s);
-        if (floorHas(s, 'f_auto') && s.auto.l2) { const g = pendingGain(s, 2); if (g.gte(1) && g.gt(s.layers[2].amt)) { prestige(s, 2); return; } }
-        if (lv(s, 'c_autoP') && s.auto.l1) { const g = pendingGain(s, 1); if (g.gte(1) && g.gt(s.layers[1].amt)) prestige(s, 1); }
+        if (floorHas(s, 'f_auto') && s.auto.l2 && autoReady(s, 2)) { prestige(s, 2); return; }
+        if (lv(s, 'c_autoP') && s.auto.l1 && autoReady(s, 1)) prestige(s, 1);
     }
     // 演算の階: 点の強化 → 枠 → 大きいカードの順に買い、いちばん大きくなる式に並べる
     function autoCalc(s) {
