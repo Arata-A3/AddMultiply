@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.4';
+    const APP_VERSION = '2.5';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,6 +21,7 @@
         download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
         upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
         copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+        history: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
         reset: '<path d="M4 4v6h6"/><path d="M4.5 14a8 8 0 1 0 1.9-8.2L4 10"/>',
         lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
         check: '<path d="M5 12l5 5 9-10"/>',
@@ -106,7 +107,7 @@
             if (performance.now() - Number(dlg.dataset.openedAt || 0) < DIALOG_GUARD_MS()) { e.preventDefault(); e.stopPropagation(); }
         };
         ['pointerdown', 'pointerup', 'click'].forEach((t) => dlg.addEventListener(t, guard, true));
-        dlg.addEventListener('click', (e) => { if (e.target === dlg && dlg.id !== 'dlg-goal') closeDialog(dlg); });
+        dlg.addEventListener('click', (e) => { if (e.target === dlg && dlg.id !== 'dlg-goal' && dlg.id !== 'dlg-tab') closeDialog(dlg); });
     });
     let confirmResolve = null;
     function ask(title, body, yes = 'する') {
@@ -123,16 +124,36 @@
     // ---- セーブ ----
     let s = null;
     let resetting = false;
+    let inactive = false;   // 別のタブで開かれたら、このタブは保存も進めるのもやめる
     function serialize() {
         s.lastSeen = Date.now();
         s.appVersion = APP_VERSION;
         return JSON.stringify(s, (k, v) => (k === 'newAch' || k === 'migrated' || k === '_stall' ? undefined : v));
     }
     function saveGame(showNotify = false) {
-        if (resetting || !s) return;
+        if (resetting || inactive || !s) return;
+        if (!SaveStore.ownsTab()) { goInactive(); return; }
         const ok = SaveStore.write(serialize());
         if (showNotify) notify(ok ? '保存しました' : '保存できませんでした');
     }
+    function goInactive() {
+        if (inactive) return;
+        inactive = true;
+        document.querySelectorAll('dialog[open]').forEach((d) => closeDialog(d));
+        openDialog($('dlg-tab'));
+    }
+    $('tab-here').addEventListener('click', () => location.reload());
+    $('dlg-tab').addEventListener('cancel', (e) => e.preventDefault());
+    // 予備の一覧に出す、数と進んだ段のまとめ
+    SaveStore.setSummary((p) => {
+        const parts = [];
+        try { parts.push(`数 ${fmt(AM.D(p.n || 0))}`); } catch (e) { }
+        if (Array.isArray(p.layers)) for (let k = LAYERS.length - 1; k >= 1; k--) {
+            const c = p.layers[k] && Number(p.layers[k].count);
+            if (c > 0) { parts.push(`${LAYERS[k].name} ${c} 回`); break; }
+        }
+        return parts.join('・');
+    });
     async function loadGame() {
         const r = await SaveStore.read();
         s = AM.fromSave(r.data);
@@ -583,6 +604,7 @@
     let currentTab = 'bal';
     function switchTab(name) {
         currentTab = name;
+        if (name === 'settings' && s) renderSaveInfo();
         document.querySelectorAll('.tab').forEach((t) => {
             const on = t.dataset.tab === name;
             t.classList.toggle('on', on);
@@ -1031,6 +1053,27 @@
     if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyAppearance);
 
     $('save-now').addEventListener('click', () => saveGame(true));
+    // 書き出した日と、ブラウザが保存を消さないと約束しているか
+    const EXPORT_STALE_MS = 3 * 86400e3;
+    let persisted = false, remindedExport = false;
+    function markExported() { SaveStore.setMeta({ exported: Date.now() }); renderSaveInfo(); }
+    function exportStale() {
+        const t = SaveStore.getMeta().exported;
+        return s.playTime >= 1800 && (!t || Date.now() - t > EXPORT_STALE_MS);
+    }
+    function renderSaveInfo() {
+        const t = SaveStore.getMeta().exported;
+        $('save-exported').textContent = t ? `最後に書き出した日: ${fmtWhen(t)}` : 'まだ書き出していません';
+        $('save-keep').textContent = persisted ? 'このブラウザは、セーブを勝手に消さないようにしています。' : 'ブラウザの都合でセーブが消えることがあります。ときどき書き出してください。';
+        $('save-card').classList.toggle('stale', !!(s && exportStale()));
+    }
+    // しばらく書き出していなければ、1 回だけ勧める
+    function remindExport() {
+        if (remindedExport || inactive || !exportStale()) return;
+        remindedExport = true;
+        renderSaveInfo();
+        notify('しばらく書き出していません。設定のセーブから書き出しておくと安心です', 6000);
+    }
     $('export-file').addEventListener('click', () => {
         const blob = new Blob([SaveStore.toCode(serialize())], { type: 'text/plain' });
         const a = document.createElement('a');
@@ -1040,11 +1083,12 @@
         document.body.appendChild(a);
         a.click();
         setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        markExported();
         notify('書き出しました');
     });
     $('copy-code').addEventListener('click', async () => {
         const code = SaveStore.toCode(serialize());
-        try { await navigator.clipboard.writeText(code); notify('セーブコードをコピーしました'); }
+        try { await navigator.clipboard.writeText(code); markExported(); notify('セーブコードをコピーしました'); }
         catch (e) { $('import-text').value = code; openDialog($('dlg-import')); notify('コピーできなかったので、欄に出しました'); }
     });
     $('import-open').addEventListener('click', () => { $('import-text').value = ''; openDialog($('dlg-import')); });
@@ -1058,9 +1102,13 @@
         const p = SaveStore.fromCode($('import-text').value);
         if (!p) { notify('読み込めませんでした。中身を確かめてください'); return; }
         closeDialog($('dlg-import'));
-        const ok = await ask('読み込む', '今の進み具合を、読み込んだものに置き換えます。', '置き換える');
+        const ok = await ask('読み込む', '今の進み具合を、読み込んだものに置き換えます。今の進み具合は予備に残します。', '置き換える');
         if (!ok) return;
+        applySave(p, 'import', '読み込みました');
+    });
+    function applySave(p, kind, done) {
         const before = serialize();
+        SaveStore.addSnap(kind, before);
         try {
             s = AM.fromSave(p);
             resetNumWidths();
@@ -1070,15 +1118,42 @@
             applyAppearance();
             applySound();
             render(true);
-            notify('読み込みました');
+            seedRecent();
+            notify(done);
         } catch (err) {
             s = AM.fromSave(JSON.parse(before));
             notify('読み込めませんでした');
         }
+    }
+    // 予備から戻す
+    const SNAP_NAMES = { recent: '少し前', day: 'その日の予備', layer: '段に進んだとき', reset: 'はじめからにする前', import: '読み込む前', restore: '予備から戻す前', update: '更新の前' };
+    let snapList = [];
+    function fmtWhen(t) {
+        const d = new Date(t);
+        return `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+    $('snaps-open').addEventListener('click', async () => {
+        snapList = await SaveStore.listSnaps();
+        const box = $('snap-list');
+        box.innerHTML = snapList.length ? snapList.map((x, i) => `<li><div><b>${fmtWhen(x.t)}</b><span>${x.label || SNAP_NAMES[x.kind] || ''}</span><small class="num">${x.sum || ''}</small></div><button type="button" class="btn btn-small" data-i="${i}">戻す</button></li>`).join('')
+            : '<li class="empty">まだ予備がありません</li>';
+        openDialog($('dlg-snaps'));
     });
+    $('snap-list').addEventListener('click', async (e) => {
+        const b = e.target.closest('button[data-i]');
+        if (!b) return;
+        const x = snapList[Number(b.dataset.i)];
+        const p = x && SaveStore.parse(x.json);
+        if (!p) return;
+        closeDialog($('dlg-snaps'));
+        const ok = await ask('予備から戻す', `${fmtWhen(x.t)} の状態に戻します。今の進み具合は予備に残します。`, '戻す');
+        if (ok) applySave(p, 'restore', '予備から戻しました');
+    });
+    $('snaps-close').addEventListener('click', () => closeDialog($('dlg-snaps')));
     $('hard-reset').addEventListener('click', async () => {
-        const ok = await ask('すべて消してやり直す', 'これまでの進み具合と予備のセーブをすべて消します。元に戻せません。', '消す');
+        const ok = await ask('すべて消してやり直す', 'これまでの進み具合を消して、最初からやり直します。消す前の状態は、予備から戻せます。', '消す');
         if (!ok) return;
+        SaveStore.addSnap('reset', serialize());
         resetting = true;
         await SaveStore.clearAll();
         location.reload();
@@ -1322,7 +1397,11 @@
     let lastTick = Date.now();
     let lastSeenSaved = 0, lastAutoSig = '';
     const autoSig = () => `${AM.lv(s, 'c_auto')}${AM.lv(s, 'c_autoP')}/${s.floors}`;
+    let layerSeen = '';
+    const layerSig = () => `${s.layers[2].count}/${s.layers[3].count}`;
+    let sessionStart = Date.now();
     function step() {
+        if (inactive) return;
         const now = Date.now();
         let dt = (now - lastTick) / 1000;
         lastTick = now;
@@ -1336,6 +1415,15 @@
             if (s.layers[s.seen].count === 0) showLayerIntro(s.seen);
         }
         if (autoSig() !== lastAutoSig) syncSwitches();
+        // 分割・塔に進んだら、長く残す予備に入れる
+        if (layerSig() !== layerSeen) {
+            if (layerSeen) {
+                const k = s.layers[3].count !== Number(layerSeen.split('/')[1]) ? 3 : 2;
+                SaveStore.addSnap('layer', serialize(), `${LAYERS[k].name}に進んだとき`);
+            }
+            layerSeen = layerSig();
+        }
+        if (now - sessionStart > 120e3) remindExport();
     }
     function frame() {
         step();
@@ -1353,10 +1441,12 @@
         buildBar();
         buildAch();
         buildBars();
+        SaveStore.claimTab();
+        SaveStore.onOtherTab(goInactive);
         const raw = await loadGame();
         applyAppearance();
         applySound();
-        SaveStore.persist();
+        SaveStore.persist().then((v) => { persisted = v; renderSaveInfo(); });
         // 版が上がって初めて開いたとき
         if (raw && s.appVersion && s.appVersion !== APP_VERSION) {
             SaveStore.keepPreUpdate(JSON.stringify(raw));
@@ -1372,7 +1462,9 @@
         AM.checkAch(s);
         announce();
         lastSeenSaved = s.seen;
+        layerSeen = layerSig();
         lastTick = Date.now();
+        renderSaveInfo();
         $('version').textContent = `v${APP_VERSION}`;
         if (window.VersionHistory) VersionHistory.attach($('version'), 'version.json');
         syncSwitches();
@@ -1382,9 +1474,10 @@
         setInterval(step, 1000);           // 裏に回っても進める
         setInterval(() => saveGame(), 10000);
         window.addEventListener('beforeunload', () => saveGame());
+        window.addEventListener('pagehide', () => saveGame());
         document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); else step(); });
         registerSW();
-        window.__am = { get s() { return s; }, set s(v) { s = v; }, AM, fmt, render, saveGame, step, APP_VERSION, switchTab, doPrestige };
+        window.__am = { get s() { return s; }, set s(v) { s = v; }, AM, fmt, render, saveGame, step, APP_VERSION, switchTab, doPrestige, remindExport, get sessionStart() { return sessionStart; }, set sessionStart(v) { sessionStart = v; } };
     }
     async function showUpdateNotice() {
         try {

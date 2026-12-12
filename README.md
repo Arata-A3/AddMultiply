@@ -25,6 +25,9 @@
 - `js/game.js`: ゲームの計算（ブラウザでも Node でも動く）。数値の調整はここの `GROW_BASE`・`GROW_RATE`・`NUM_OPEN_COST`・`CARD_BASE`・`LAYERS`・`UPGRADES`・`WORLD_RULES`・`WORLD_EFFECT`・`FLOORS` で行う
 - `js/sound.js`: 効果音
 - `js/save-store.js`: セーブ（localStorage と IndexedDB、予備、書き出しと読み込み）
+  - 長く残す予備 `addmultiply_snaps`: 1 日ごと 7 個、分割・塔に進んだとき 4 個、はじめから・読み込み・予備から戻す・更新の前は 2 個ずつ。「はじめから」でも消さない。
+  - 開いているタブは `addmultiply_tab` で 1 つに絞り、古いタブは保存を止める。
+  - 最後に書き出した日は `addmultiply_meta`。遊んだ時間が 30 分を超えて 3 日以上書き出していなければ、1 回だけ勧める。
 - `js/version-history.js`, `version.json`: 版の表示と変更の記録
 - `sw.js`, `manifest.webmanifest`: ホーム画面に追加とオフライン
 - `tests/sim.mjs`: バランスの試算。考えて遊ぶ人と力押しの人を比べる（`node tests/sim.mjs 120`、引数は分）
