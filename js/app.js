@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.9';
+    const APP_VERSION = '2.10';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -202,7 +202,7 @@
             Sound.buy(Math.max(0, idx), combo);
             if (idx >= 0 && balUi.chips[idx]) flash(balUi.chips[idx], 'bump');
             else if (idx < 0 && kind !== 'cheap') balUi.chips.forEach((c) => flash(c, 'bump'));
-            if (canFloat(btn)) floatText(btn, kind === 'cheap' ? '値段が半分' : `毎秒 ×${ratioText(totalRate().div(before))}`);
+            if (canFloat(btn)) floatText(btn, kind === 'cheap' ? '値段が半分' : kind === 'gift' ? 'エネルギーが戻った' : `毎秒 ×${ratioText(totalRate().div(before))}`);
             render(true);
         };
         balUi.offers.forEach((b, j) => b.addEventListener('click', () => doPick(j, b)));
@@ -221,8 +221,12 @@
             case 'add2': return [`${N[o.i]} +${fmt(st.mul(2))}`, `倍率 ${N[o.i]} を大きく上げる`, o.i];
             case 'low': { const i = AM.smallest(s); return [`${N[i]} +${fmt(st.mul(2))}`, 'いちばん小さい倍率を大きく上げる', i]; }
             case 'all': return [`全部 +${fmt(st)}`, '使える倍率を全部上げる', -1];
-            case 'cheap': return ['値段が半分', 'このあと 3 回、レベルアップの値段が半分', -1];
-            case 'open': return [`${N[s.open]} を使う`, `倍率 ${N[s.open]} が使えるようになる`, s.open];
+            case 'two': return [`${N[o.i]} と ${N[o.j]} +${fmt(st)}`, `倍率 ${N[o.i]} と ${N[o.j]} を両方上げる`, o.i];
+            case 'luck': return [`どれか +${fmt(st.mul(3))}`, 'どの倍率が上がるかは、選ぶまで分からない', -1];
+            case 'cheap': return ['値段が半分', `このあと ${AM.CHEAP_N} 回、レベルアップの値段が半分`, -1];
+            case 'gift': return [`エネルギー +${fmt(AM.growCost(s).mul(2))}`, '払った値段の 2 倍のエネルギーが戻ってくる', -1];
+            case 'boost': return ['生産 2 倍', `このあと ${AM.BOOST_SEC} 秒、毎秒のエネルギーが 2 倍`, -1];
+            case 'open': return [`${N[s.open]} を追加`, `新しい倍率 ${N[s.open]} が加わり、掛ける数が 1 つ増える`, s.open];
         }
         return ['', '', -1];
     }
@@ -737,9 +741,9 @@
         if (s.layers[1].count === 0) {
             if (AM.canPrestige(s, 1)) return { text: `${goTry(1)}。エネルギーと倍率が最初に戻る代わりに、星のかけらが手に入ります`, prog: 1 };
             if (s.grown === 0 && s.n.gte(AM.growCost(s))) return { text: 'レベルアップの候補から 1 つ選ぼう。倍率を全部掛けた分だけ、エネルギーが毎秒増えます', prog: 1, tab: 'bal' };
-            if (s.open < 6 && s.offers.some((o) => o.t === 'open')) return { text: `候補の「${NUM_NAMES[s.open]} を使う」を選ぶと、倍率が 1 つ増えて大きく伸びます`, prog: 1, tab: 'bal' };
+            if (s.open < 6 && s.offers.some((o) => o.t === 'open')) return { text: `候補の「${NUM_NAMES[s.open]} を追加」を選ぶと、掛ける倍率が 1 つ増えて大きく伸びます`, prog: 1, tab: 'bal' };
             if (uneven() && !AM.lv(s, 'c_auto')) return { text: 'どの候補も値段は同じです。いちばん小さい倍率を上げる候補を選ぶと、合計の倍率が大きく伸びます', prog: Math.max(0, ln) / L.req, tab: 'bal' };
-            if (s.open < 3) return { text: 'レベルアップを続けると、候補に「C を使う」が出てきます。倍率が 1 つ増えます', prog: Math.max(0, ln) / L.req };
+            if (s.open < 3) return { text: 'レベルアップを続けると、候補に「C を追加」が出てきます。掛ける倍率が 1 つ増えます', prog: Math.max(0, ln) / L.req };
             return { text: `エネルギーが ${fmtLog(L.req)} になると、星のかけらに換えられます${eta(L.req)}`, prog: Math.max(0, ln) / L.req };
         }
         // 演算に進んだあと
@@ -942,7 +946,10 @@
         setDis(balUi.reroll, s.n.lt(rc));
         setNum($('total-prod'), fmt(D(10).pow(AM.logNumProduct(s)).round()));
         setNum($('grow-cost'), fmt(cost));
-        setText($('cheap-left'), s.cheap > 0 ? `、半分はあと ${s.cheap} 回` : '');
+        const left = [];
+        if (s.cheap > 0) left.push(`半分はあと ${s.cheap} 回`);
+        if (s.boost > 0) left.push(`2 倍はあと ${Math.ceil(s.boost)} 秒`);
+        setText($('cheap-left'), left.length ? `、${left.join('、')}` : '');
     }
 
     function renderCalc() {
