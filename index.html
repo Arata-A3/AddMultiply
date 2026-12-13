@@ -20,7 +20,7 @@
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary">
 <script>try { const a = JSON.parse(localStorage.getItem('addmultiply_save') || '{}').appearance; if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a; } catch (e) { }</script>
-<link rel="stylesheet" href="css/style.css?v=2.7">
+<link rel="stylesheet" href="css/style.css?v=2.8">
 </head>
 <body>
 <div id="app">
@@ -35,7 +35,7 @@
   </header>
 
   <div class="prestige-bar" id="prestige-bar"></div>
-  <div class="guide" id="guide" hidden><span class="guide-ic" data-icon="right"></span><span class="guide-text" id="guide-text"></span><span class="guide-bar"><span id="guide-fill"></span></span></div>
+  <div class="guide" id="guide" role="button" tabindex="0" hidden><span class="guide-ic" data-icon="hint"></span><span class="guide-closed">ヒントを見る</span><span class="guide-text" id="guide-text"></span><span class="guide-bar"><span id="guide-fill"></span></span></div>
 
   <nav class="tabs" id="tabs" role="tablist">
     <button type="button" class="tab" data-tab="bal" role="tab"><span data-icon="balance"></span><span>倍率</span></button>
@@ -134,7 +134,7 @@
     </section>
   </main>
 
-  <footer class="foot"><button type="button" class="version" id="version">v2.7</button></footer>
+  <footer class="foot"><button type="button" class="version" id="version">v2.8</button></footer>
 </div>
 
 <dialog class="dlg" id="dlg-confirm">
@@ -191,11 +191,11 @@
 
 <div class="toast" id="toast" popover="manual"></div>
 
-<script src="lib/break_infinity.min.js?v=2.7"></script>
-<script src="js/game.js?v=2.7"></script>
-<script src="js/save-store.js?v=2.7"></script>
-<script src="js/version-history.js?v=2.7"></script>
-<script src="js/sound.js?v=2.7"></script>
-<script src="js/app.js?v=2.7"></script>
+<script src="lib/break_infinity.min.js?v=2.8"></script>
+<script src="js/game.js?v=2.8"></script>
+<script src="js/save-store.js?v=2.8"></script>
+<script src="js/version-history.js?v=2.8"></script>
+<script src="js/sound.js?v=2.8"></script>
+<script src="js/app.js?v=2.8"></script>
 </body>
 </html>

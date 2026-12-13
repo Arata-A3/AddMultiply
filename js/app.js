@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.7';
+    const APP_VERSION = '2.8';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,6 +42,7 @@
         planet: '<circle cx="12" cy="12" r="5.5"/><path d="M3.5 15.5c-1.5 2 .5 3 4 2s8.5-4 11-6.5 2.5-4.5-.5-4"/>',
         pin: '<path d="M9 3h6l-1 6 3 3H7l3-3z"/><path d="M12 12v9"/>',
         auto: '<path d="M20 11a8 8 0 0 0-14.3-4.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15.5"/><path d="M20 20v-4.5h-4.5"/>',
+        hint: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
         medal: '<circle cx="12" cy="15" r="6"/><path d="M8.5 10.2L6 3h4l2 5 2-5h4l-2.5 7.2"/><path d="M12 12.5v5"/>',
     };
     function icon(name) {
@@ -784,18 +785,28 @@
         }
         return { text: `エネルギーが ${fmtLog(L.req)} になると、もう一度星のかけらに換えられます${eta(L.req)}`, prog: Math.max(0, ln) / L.req };
     }
-    let guideTab = null;
+    // 案内はヒントのボタンを押したときだけ文を見せる。次にすることが変わったら閉じる
+    let guideTab = null, guideOpen = false, guideKey = '';
     function renderGuide() {
         const g = guideInfo();
         const el = $('guide');
         if (el.hidden !== !g) el.hidden = !g;
         if (!g) return;
+        const key = g.text.replace(/[\d.e+約時間分秒]+/g, '');
+        if (key !== guideKey) { guideKey = key; guideOpen = false; }
+        el.classList.toggle('open', guideOpen);
+        el.setAttribute('aria-expanded', String(guideOpen));
         setText($('guide-text'), g.text);
         $('guide-fill').style.width = `${(Math.min(1, Math.max(0, g.prog)) * 100).toFixed(1)}%`;
         guideTab = g.tab && g.tab !== currentTab ? g.tab : null;
-        el.classList.toggle('link', !!guideTab);
+        el.classList.toggle('link', guideOpen && !!guideTab);
     }
-    $('guide').addEventListener('click', () => { if (guideTab) switchTab(guideTab); });
+    $('guide').addEventListener('click', () => {
+        if (!guideOpen) guideOpen = true;
+        else { if (guideTab) switchTab(guideTab); guideOpen = false; }
+        renderGuide();
+    });
+    $('guide').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('guide').click(); } });
 
     // ---- 段が開いたときの説明 ----
     const INTRO = [null,
