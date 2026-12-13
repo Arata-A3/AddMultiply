@@ -141,29 +141,69 @@
 
     // ---- 塔: 階 ----
     // 階は下から順に建てる。建てた階 1 つごとに毎秒の生産 ×FLOOR_MULT。
-    const FLOOR_MULT = 1e10;
+    // 階ごとに、伸ばす所の違う 2 つの働きから 1 つを選ぶ。選んだ働きは、次に石に換えるまで変えられない
+    const FLOOR_MULT = 1e10, FLOOR_MULT_WIDE = 1e11;
     const FLOORS = [
-        { id: 'f_calc', name: 'カードを自動で組む', cost: 1, desc: '自動でカード・式の長さ・星のかけらのショップを買い、いちばん大きくなる式に並べる' },
-        { id: 'f_seed', name: '惑星の核が 3 倍', cost: 3, desc: '手に入る惑星の核が ×3 になる' },
-        { id: 'f_auto', name: '自動で惑星の核に換える', cost: 10, desc: '手に入る惑星の核が今持っている数を超えたとき、または手に入る量がしばらく増えなくなったとき、自動で惑星の核に換える' },
-        { id: 'f_mem', name: '核のショップを残す', cost: 30, desc: '石に換えても、惑星の核のショップで買ったものが残る' },
-        { id: 'f_world', name: '惑星が 1000 倍育つ', cost: 50, desc: '惑星の中で育つ量が ×1000 になる' },
-        { id: 'f_base', name: '値上がりがゆるくなる', cost: 300, desc: 'レベルアップの値段の上がり方が、1 回ごとに ×1.23 から ×1.16 になる' },
-        { id: 'f_light', name: '石の数で生産が増える', cost: 1000, desc: '毎秒の生産が、持っている石の数の 10 乗倍になる' },
-        { id: 'f_top', name: 'てっぺん', cost: 20000, desc: '塔のいちばん上。毎秒の生産が 1e100 倍になる' },
+        { cost: 1, opts: [
+            { id: 'f_calc', name: 'カードを自動で組む', desc: '自動でカード・式の長さ・星のかけらのショップを買い、いちばん大きくなる式に並べる' },
+            { id: 'f_auto', name: '自動で惑星の核に換える', desc: '手に入る惑星の核が今持っている数を超えたとき、または手に入る量がしばらく増えなくなったとき、自動で惑星の核に換える' },
+        ] },
+        { cost: 3, opts: [
+            { id: 'f_seed', name: '惑星の核が 3 倍', desc: '手に入る惑星の核が ×3 になる' },
+            { id: 'f_shard', name: '星のかけらが 3 倍', desc: '手に入る星のかけらが ×3 になる' },
+        ] },
+        { cost: 10, opts: [
+            { id: 'f_auto', name: '自動で惑星の核に換える', desc: '手に入る惑星の核が今持っている数を超えたとき、または手に入る量がしばらく増えなくなったとき、自動で惑星の核に換える' },
+            { id: 'f_calc', name: 'カードを自動で組む', desc: '自動でカード・式の長さ・星のかけらのショップを買い、いちばん大きくなる式に並べる' },
+        ] },
+        { cost: 30, opts: [
+            { id: 'f_mem', name: '核のショップを残す', desc: '石に換えても、惑星の核のショップで買ったものが残る' },
+            { id: 'f_step', name: '上げる量が 10 倍', desc: '倍率の 1 レベルで増える量が ×10 になる' },
+        ] },
+        { cost: 50, opts: [
+            { id: 'f_world', name: '惑星が 1000 倍育つ', desc: '惑星の中で育つ量が ×1000 になる' },
+            { id: 'f_power', name: '生産が 1e50 倍', desc: '毎秒の生産が ×1e50 になる' },
+        ] },
+        { cost: 300, opts: [
+            { id: 'f_base', name: '値上がりがゆるくなる', desc: 'レベルアップの値段の上がり方が、1 回ごとに ×1.23 から ×1.16 になる' },
+            { id: 'f_wide', name: '階の力が強くなる', desc: '階 1 つごとの生産が ×1e10 から ×1e11 になる' },
+        ] },
+        { cost: 1000, opts: [
+            { id: 'f_light', name: '石の数で生産が増える', desc: '毎秒の生産が、持っている石の数の 10 乗倍になる' },
+            { id: 'f_core', name: '核の数で生産が増える', desc: '毎秒の生産が、持っている惑星の核の数の 3 乗倍になる' },
+        ] },
+        { cost: 20000, opts: [
+            { id: 'f_top', name: 'てっぺん', desc: '塔のいちばん上。毎秒の生産が 1e100 倍になる' },
+        ] },
     ];
-    function floorHas(s, id) { const i = FLOORS.findIndex((f) => f.id === id); return i >= 0 && s.floors > i; }
+    // 階 i で今選んでいる働き
+    function floorOpt(s, i) { const f = FLOORS[i]; return f.opts[Math.min(f.opts.length - 1, s.fpick[i] || 0)]; }
+    function floorHas(s, id) { for (let i = 0; i < s.floors; i++) if (floorOpt(s, i).id === id) return true; return false; }
     function floorCost(s) { return s.floors < FLOORS.length ? D(FLOORS[s.floors].cost) : null; }
-    function buildFloor(s) {
+    // 次の階を、働き k で建てる
+    function buildFloor(s, k = 0) {
         const c = floorCost(s);
         if (!c || s.layers[3].amt.lt(c)) return false;
+        const i = s.floors;
         s.layers[3].amt = s.layers[3].amt.sub(c);
+        s.fpick[i] = Math.min(FLOORS[i].opts.length - 1, Math.max(0, k));
+        s.flock[i] = true;
         s.floors += 1;
         return true;
     }
+    // 建てた階の働きを選び直せるか（石に換えたあと、まだ選び直していない階だけ）
+    function canSwitchFloor(s, i) { return i < s.floors && FLOORS[i].opts.length > 1 && !s.flock[i]; }
+    function switchFloor(s, i, k) {
+        if (!canSwitchFloor(s, i) || k === s.fpick[i] || !FLOORS[i].opts[k]) return false;
+        s.fpick[i] = k;
+        s.flock[i] = true;
+        return true;
+    }
     function towerLog(s) {
-        let l = s.floors * Math.log10(FLOOR_MULT);
+        let l = s.floors * Math.log10(floorHas(s, 'f_wide') ? FLOOR_MULT_WIDE : FLOOR_MULT);
         if (floorHas(s, 'f_light')) l += 10 * s.layers[3].amt.max(1).log10();
+        if (floorHas(s, 'f_core')) l += 3 * s.layers[2].amt.max(1).log10();
+        if (floorHas(s, 'f_power')) l += 50;
         if (floorHas(s, 'f_top')) l += 100;
         return l;
     }
@@ -234,6 +274,8 @@
             expr: { cards: [1, 1], ops: ['×'] },   // 式。cards は左から詰める。ops[i] は cards[i] と cards[i+1] の間
             worlds: [],          // 分割の世界（決まりと育ち具合）
             floors: 0,           // 建てた塔の階
+            fpick: FLOORS.map(() => 0),     // 階ごとに選んだ働き
+            flock: FLOORS.map(() => false), // この回でもう選んだ階（石に換えると外れる）
             auto: { buy: true, l1: true, calc: true, l2: true },
             seen: 0,             // 見えるようになった段（0〜3）
             bestLog: 0,          // これまでの数の最大（log10）
@@ -316,6 +358,8 @@
             return wd;
         });
         s.floors = Math.min(FLOORS.length, Math.max(0, Math.floor(num(p.floors))));
+        s.fpick = FLOORS.map((f, i) => { const k = Math.floor(num(Array.isArray(p.fpick) ? p.fpick[i] : 0)); return k >= 0 && k < f.opts.length ? k : 0; });
+        s.flock = FLOORS.map((f, i) => Array.isArray(p.flock) && p.flock[i] === true);
         if (p.auto && typeof p.auto === 'object') Object.keys(s.auto).forEach((k) => { if (typeof p.auto[k] === 'boolean') s.auto[k] = p.auto[k]; });
         s.seen = Math.min(LAYERS.length - 1, Math.max(0, Math.floor(num(p.seen))));
         s.bestLog = Math.max(0, num(p.bestLog));
@@ -333,7 +377,7 @@
 
     // ---- 計算 ----
     const lv = (s, id) => s.up[id] || 0;
-    function step(s) { return D(2).pow(lv(s, 'c_step')).mul(Decimal.pow(10, worldEffectLog(s, 'solo'))); }
+    function step(s) { return D(2).pow(lv(s, 'c_step')).mul(Decimal.pow(10, worldEffectLog(s, 'solo'))).mul(floorHas(s, 'f_step') ? 10 : 1); }
     function growRate(s) { return floorHas(s, 'f_base') ? 1.16 : GROW_RATE; }
     function growCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)).mul(s.cheap > 0 ? 0.5 : 1); }
     // この回で倍率を上げる 1 つ分の量
@@ -527,7 +571,7 @@
     // ---- 段に進む ----
     const POINT_MULT = 1.5;   // 点はいつもこの倍率で手に入る
     function gainMult(s, k) {
-        if (k === 1) return Decimal.pow(10, worldEffectLog(s, 'pair')).mul(POINT_MULT);
+        if (k === 1) return Decimal.pow(10, worldEffectLog(s, 'pair')).mul(POINT_MULT).mul(floorHas(s, 'f_shard') ? 3 : 1);
         if (k === 2) return Decimal.pow(10, worldEffectLog(s, 'steep')).mul(floorHas(s, 'f_seed') ? 3 : 1);
         return D(1);
     }
@@ -564,7 +608,7 @@
         L.count += 1;
         L.time = 0;
         histEvent(s, k);
-        if (k >= 3) resetSplit(s);
+        if (k >= 3) { resetSplit(s); s.flock = FLOORS.map(() => false); }
         if (k >= 2) resetCalc(s);
         resetRun(s);
         if (k > s.seen) s.seen = k;
@@ -725,7 +769,7 @@
     return {
         Decimal, D, toDec, SAVE_VERSION, NUM_NAMES, NUM_COUNT, NUM_START, LAYERS, LAYER0, UPGRADES, UP,
         CARD_VALUES, SLOT_MAX, OPS, ACHIEVEMENTS, ACH_MULT, HIST_MAX, WORLD_RULES, WR, WORLD_MAX, FLOORS, FLOOR_MULT,
-        worldLog, worldEffectLog, worldSlots, worldStep, setWorldRule, makeWorld, floorHas, floorCost, buildFloor, towerLog, growRate, gainMult, autoCalc,
+        worldLog, worldEffectLog, worldSlots, worldStep, setWorldRule, makeWorld, floorHas, floorOpt, floorCost, buildFloor, canSwitchFloor, switchFloor, towerLog, growRate, gainMult, autoCalc,
         makeDefault, fromSave, lv, step, growCost, rerollCost, openLimit, OFFER_KINDS, CHEAP_N, GROW_UP, runStep, rollOffers, offerScore, bestOffer, pick, reroll, logNumProduct, evalExpr, exprValue, activeExpr, bestExpr,
         logMult, logProduction, production, growRatio, logN, smallest, autoGrow,
         cardCost, buyCard, slotCost, buySlot, handCount, placeCard, removeCard, toggleOp, clearExpr,

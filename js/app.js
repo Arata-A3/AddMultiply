@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.11';
+    const APP_VERSION = '2.12';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -445,7 +445,7 @@
             </dl>
           </div>
           <div class="card">
-            <details class="more"><summary><h2>塔</h2><span>しくみ</span>${icon('down')}</summary><p class="hint">石で、下の階から順に建てます。建てた階は石に換えても残ります。階 1 つごとに毎秒の生産が ×${fmt(AM.FLOOR_MULT)} になり、それぞれの階の働きも加わります。</p></details>
+            <details class="more"><summary><h2>塔</h2><span>しくみ</span>${icon('down')}</summary><p class="hint">石で、下の階から順に建てます。建てた階は石に換えても残ります。階 1 つごとに毎秒の生産が ×${fmt(AM.FLOOR_MULT)} になり、それぞれの階の働きも加わります。階ごとに 2 つの働きから 1 つを選びます。選んだ働きは、次に石に換えたあと 1 回だけ選び直せます。</p></details>
             <div class="floors" id="floors"></div>
           </div>`;
         $('tower-go').addEventListener('click', () => doPrestige(3));
@@ -454,6 +454,7 @@
         const FLOOR_IC = {
             f_calc: ['calc', 'auto'], f_seed: ['worlds', '×3'], f_auto: ['worlds', 'auto'], f_mem: ['worlds', 'pin'],
             f_world: ['planet', 'up'], f_base: ['max', 'down'], f_light: ['tower', 'up'], f_top: ['flag', ''],
+            f_shard: ['calc', '×3'], f_step: ['balance', 'up'], f_power: ['star', 'up'], f_wide: ['tower', 'plus'], f_core: ['worlds', 'up'],
         };
         const floorIcon = (id) => {
             const [m, b] = FLOOR_IC[id] || ['tower', ''];
@@ -463,20 +464,29 @@
         const rows = AM.FLOORS.map((f, i) => {
             const el = document.createElement('div');
             el.className = 'floor';
-            el.innerHTML = `<span class="fl-no num">${i + 1} 階</span><span class="fl-main">${floorIcon(f.id)}<span class="fl-text"><b>${esc(f.name)}</b><small>${esc(f.desc)}</small></span></span><span class="fl-state num"></span><button type="button" class="btn fl-build"><span>建てる</span><span class="num">${fmtSmall(f.cost)} 石</span></button>`;
-            const b = el.querySelector('.fl-build');
-            b.addEventListener('click', () => {
-                if (s.floors !== i || !AM.buildFloor(s)) return;
-                Sound.prestige(3);
+            el.innerHTML = `<span class="fl-no num">${i + 1} 階</span><div class="fl-opts${f.opts.length > 1 ? '' : ' one'}">${f.opts.map((o, k) => `<button type="button" class="fl-opt" data-k="${k}">${floorIcon(o.id)}<span class="fl-text"><b>${esc(o.name)}</b><small>${esc(o.desc)}</small><span class="fl-act"></span></span></button>`).join('')}</div><span class="fl-state num"></span>`;
+            const opts = [...el.querySelectorAll('.fl-opt')];
+            opts.forEach((b, k) => b.addEventListener('click', async () => {
+                const o = f.opts[k];
+                if (s.floors === i) {
+                    if (!AM.buildFloor(s, k)) return;
+                    Sound.prestige(3);
+                    burst(3, b);
+                    notify(`${i + 1} 階「${o.name}」を建てました`);
+                } else {
+                    if (!AM.canSwitchFloor(s, i) || s.fpick[i] === k) return;
+                    if (!(await ask(`${i + 1} 階を「${o.name}」に変えますか`, '変えると、次に石に換えるまで、この階はもう変えられません。', '変える'))) return;
+                    if (!AM.switchFloor(s, i, k)) return;
+                    Sound.up(0);
+                    notify(`${i + 1} 階を「${o.name}」に変えました`);
+                }
                 flash(el, 'bump');
-                burst(3, b);
-                notify(`${i + 1} 階「${f.name}」を建てました`);
                 syncSwitches();
                 render(true);
                 saveGame();
-            });
+            }));
             list.appendChild(el);
-            return { el, b, state: el.querySelector('.fl-state') };
+            return { el, opts, state: el.querySelector('.fl-state') };
         });
         towerUi = { rows };
     }
@@ -490,13 +500,23 @@
         setNum($('tower-floors'), `${s.floors} / ${AM.FLOORS.length}`);
         setNum($('tower-mult'), `×${fmt(D(10).pow(AM.towerLog(s)), 2)}`);
         towerUi.rows.forEach((r, i) => {
-            const built = i < s.floors, next = i === s.floors;
+            const built = i < s.floors, next = i === s.floors, f = AM.FLOORS[i];
+            const sw = AM.canSwitchFloor(s, i);
             r.el.classList.toggle('built', built);
             r.el.classList.toggle('next', next);
             r.el.classList.toggle('future', i > s.floors);
-            if (r.b.hidden === next) r.b.hidden = !next;
-            if (next) setDis(r.b, st.amt.lt(AM.FLOORS[i].cost));
-            setText(r.state, built ? '建てた' : next ? '' : `${fmtSmall(AM.FLOORS[i].cost)} 石`);
+            r.opts.forEach((b, k) => {
+                const on = built && s.fpick[i] === k, id = f.opts[k].id;
+                // ほかの階で同じ働きをもう選んでいるか
+                const dup = AM.FLOORS.some((g, j) => j !== i && j < s.floors && AM.floorOpt(s, j).id === id);
+                b.classList.toggle('on', on);
+                b.classList.toggle('off', built && !on);
+                setDis(b, next ? st.amt.lt(f.cost) : !(built && !on && sw));
+                setText(b.querySelector('.fl-act'), next ? (f.opts.length > 1 ? 'これで建てる' : '建てる')
+                    : on ? (dup ? 'ほかの階でも選んでいる' : '効いている')
+                    : built ? (sw ? (dup ? 'こちらに変える。ほかの階で選んでいる' : 'こちらに変える') : '石に換えると選び直せる') : '');
+            });
+            setText(r.state, built ? '建てた' : `${fmtSmall(f.cost)} 石`);
         });
     }
 
@@ -761,7 +781,7 @@
         const slots = AM.worldSlots(s);
         for (let i = 0; i < slots; i++) if (!s.worlds[i] || !s.worlds[i].rule) return { text: '惑星のタブで、惑星の環境を選ぼう。惑星が自動で育ち始めます', prog: 1, tab: 'split' };
         const fc = AM.floorCost(s);
-        if (s.seen >= 3 && fc && s.layers[3].amt.gte(fc)) return { text: `塔のタブで、次の階「${AM.FLOORS[s.floors].name}」を建てよう`, prog: 1, tab: 'tower' };
+        if (s.seen >= 3 && fc && s.layers[3].amt.gte(fc)) return { text: `塔のタブで、${s.floors + 1} 階を建てよう`, prog: 1, tab: 'tower' };
         for (let k = LAYERS.length - 1; k >= 2; k--) {
             if (s.seen >= k && s.layers[k].count === 0) {
                 if (AM.canPrestige(s, k)) return { text: `${goTry(k)}。${LUI[k].lose}が最初に戻る代わりに、${LAYERS[k].cur}が手に入ります`, prog: 1 };
@@ -772,7 +792,7 @@
         if (AM.lv(s, 'c_autoP') && s.auto.l1) {
             const nk = s.seen + 1;
             if (nk < LAYERS.length) return { text: `エネルギーが ${fmtLog(LAYERS[nk].req)} になると、${LAYERS[nk].cur}に換えられます${eta(LAYERS[nk].req)}`, prog: Math.max(0, ln) / LAYERS[nk].req };
-            if (fc) return { text: `次の階「${AM.FLOORS[s.floors].name}」まで 石 ${fmt(s.layers[3].amt)} / ${fmt(fc)}`, prog: s.layers[3].amt.div(fc).toNumber() };
+            if (fc) return { text: `${s.floors + 1} 階まで 石 ${fmt(s.layers[3].amt)} / ${fmt(fc)}`, prog: s.layers[3].amt.div(fc).toNumber() };
         }
         if (AM.canPrestige(s, 1)) {
             const g = AM.pendingGain(s, 1);
