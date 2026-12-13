@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.12';
+    const APP_VERSION = '2.13';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -173,6 +173,7 @@
 
     // ---- 画面を組み立てる ----
     // 倍率: 倍率の並びと、レベルアップの候補
+    const WALL_SHOW_MAX = 300;
     const TAG_TEXT = ['よく出る', 'ときどき', 'めずらしい'];
     let balUi = null;
     function buildNums() {
@@ -184,6 +185,7 @@
         list.innerHTML = `
           <div class="fchips">${chips}<span class="fchip-total"><span class="eq">=</span><span class="num" id="total-prod"></span></span></div>
           <div class="offer-head"><h3>レベルアップ</h3><span class="offer-cost">値段 <b class="num" id="grow-cost"></b><span id="cheap-left"></span></span></div>
+          <div class="wall" id="wall">${icon('lock')}<span id="wall-text"></span></div>
           <div class="offers" id="offers">${'<button type="button" class="offer"><span class="o-big"></span><span class="o-sub"></span><span class="o-tag"></span></button>'.repeat(3)}</div>
           <div class="offer-btns">
             <button type="button" class="btn" id="reroll"><span>引き直す</span><small class="num" id="reroll-cost"></small></button>
@@ -975,6 +977,16 @@
         if (s.cheap > 0) left.push(`半分はあと ${s.cheap} 回`);
         if (s.times > 1) left.push(`次は ${s.times} 回分`);
         setText($('cheap-left'), left.length ? `、${left.join('、')}` : '');
+        // 段 1 の壁: 遠くなりすぎたら出さない
+        const wa = AM.wallAt(s), wallEl = $('wall');
+        const showWall = wa <= WALL_SHOW_MAX;
+        if (wallEl.hidden === showWall) wallEl.hidden = !showWall;
+        if (showWall) {
+            const rest = wa - s.grown, back = `星のかけらに換えるたびに、壁は ${AM.WALL_STEP} 回後ろにずれる`;
+            wallEl.classList.toggle('over', rest < 0);
+            setText($('wall-text'), rest > 0 ? `壁まであと ${rest} 回。壁を越えると、1 回ごとに値段がさらに ×${AM.WALL_RATE} になる。${back}`
+                : `壁を越えた。1 回ごとに値段がさらに ×${AM.WALL_RATE} になっている。${back}`);
+        }
     }
 
     function renderCalc() {
