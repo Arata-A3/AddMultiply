@@ -251,6 +251,12 @@ details.more > p { margin-top: 6px; }
 button.ctile { cursor: pointer; }
 button.ctile:hover { border-color: var(--danger); }
 .ctile.empty { border: 2px dashed var(--line); background: transparent; }
+.ctile.up { border-color: var(--accent); color: var(--accent); }
+.ctile.w3 { font-size: 16px; }
+.ctile.w4 { font-size: 12px; }
+.shop-sub { margin: 12px 0 6px; }
+.shop-sub h3 { margin: 0; font-size: 15px; }
+.shop-sub .hint { margin: 4px 0 0; }
 .op {
     display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line);
     background: var(--panel); color: var(--text); font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; padding: 0;
@@ -273,6 +279,8 @@ button.ctile:hover { border-color: var(--danger); }
 }
 .cbuy:hover:not(:disabled) { border-color: var(--accent); }
 .cbuy .ctile { width: 36px; height: 44px; font-size: 20px; flex-shrink: 0; }
+.cbuy .ctile.w3 { font-size: 14px; }
+.cbuy .ctile.w4 { font-size: 11px; }
 .cbuy .slot-ic { border-style: dashed; color: var(--muted); }
 .cb-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .cb-own { font-size: 12px; color: var(--muted); }

@@ -53,16 +53,19 @@
     const CARD_BASE = { 1: 1, 2: 3, 3: 5, 4: 8, 5: 11, 6: 15, 7: 19, 8: 23, 9: 27 };   // 1 枚目の値段（点）
     const CARD_RATE = 1.6;                     // 同じカードを持つほど値段が上がる
     const SLOT_START = 3, SLOT_MAX = 12;
+    const CARD_UP_RATE = 3;                    // カードを強くするたびに、次の値段がこの倍になる
     // 段ごとの重さ: level が steps の所を越えるたびに、1 つ越えるごとに 1 回分ずつ重くなる。
     // shift だけ後ろにずれる（下の段を何周したかで増える）。越えた分の合計を返す
     function heavy(level, steps, shift) { let e = 0; for (const t of steps) e += Math.max(0, level - (t + shift)); return e; }
     // 段 1: レベルアップの回数がこの所を越えると、値段がさらに重くなる。星のかけらに換えるたびに後ろにずれる
     const HEAVY1 = { steps: [50, 65, 80, 95], shift: 15, rate: 1.06 };
+    // 段 2: カードを強くした回数がこの所を越えると、値段がさらに重くなる。惑星の核に換えるたびに後ろにずれる
+    const HEAVY2 = { steps: [8, 14, 20], shift: 4, rate: 2 };
     // 段 3: 惑星の生産（桁）がこの所を越えると、越えた分の伸びが鈍る。石に換えるたびに後ろにずれる
-    const HEAVY3 = { steps: [20, 40, 60], shift: 20, rate: 0.25 };
+    const HEAVY3 = { steps: [10, 30, 50], shift: 10, rate: 0.35 };
     // 段 4: この階より上は、建てる値段がさらに重くなる。石に換えた回数（every 回ごとに 1 階）で後ろにずれる
-    const HEAVY4 = { steps: [4, 6], every: 3, rate: 3 };
-    // 枠を n から n+1 にする値段。s を渡すと段 2 の重さも掛ける
+    const HEAVY4 = { steps: [4, 6], every: 3, rate: 5 };
+    // 枠を n から n+1 にする値段
     const slotCost = (n) => D(2).mul(D(2.5).pow(n - SLOT_START));
     const OPS = ['+', '×'];
 
@@ -85,7 +88,7 @@
         { id: 'c_autoP', layer: 1, name: '自動で星のかけらに換える', max: 1, cost: () => D(40), desc: () => '手に入る星のかけらが今持っている数を超えたとき、または手に入る量がしばらく増えなくなったとき、自動で換える' },
         { id: 's_slot', layer: 2, name: '惑星を増やす', max: 3, cost: (L) => D([2, 8, 40][L] || 1e9), desc: (L) => (L < 3 ? `惑星を ${L + 2} つまで持てる` : '惑星は 4 つまで') },
         { id: 's_wstep', layer: 2, name: '惑星の育つ量', max: Infinity, cost: (L) => D(2).pow(L), desc: () => '惑星の中で 1 レベルで増える量が ×2 になる。星のかけらのショップの「レベルアップで増える量」も惑星に効く' },
-        { id: 's_keepC', layer: 2, name: 'カードを残す', max: 1, cost: () => D(5), desc: () => '惑星の核に換えても、カードと式の長さと式が残る' },
+        { id: 's_keepC', layer: 2, name: 'カードを残す', max: 1, cost: () => D(5), desc: () => '惑星の核に換えても、カードと式の長さと式が残る。カードの強さは最初に戻る' },
         { id: 's_keepU', layer: 2, name: 'かけらのショップを残す', max: 1, cost: () => D(15), desc: () => '惑星の核に換えても、星のかけらのショップで買ったものがすべて残る' },
     ];
     const UP = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -282,6 +285,7 @@
             layers: [null, ...LAYERS.slice(1).map(() => ({ amt: D(0), total: D(0), count: 0, time: 0 }))],
             up: Object.fromEntries(UPGRADES.map((u) => [u.id, 0])),
             cards: { 1: 2 },     // 持っているカード（値: 枚数）
+            cardLv: {},          // カードの強さ（値: 強くした回数）
             slots: SLOT_START,   // 式の枠の数
             expr: { cards: [1, 1], ops: ['×'] },   // 式。cards は左から詰める。ops[i] は cards[i] と cards[i+1] の間
             worlds: [],          // 分割の世界（決まりと育ち具合）
@@ -347,6 +351,8 @@
             s.cards = {};
             CARD_VALUES.forEach((v) => { const c = Math.max(0, Math.floor(num(p.cards[v]))); if (c) s.cards[v] = c; });
         }
+        s.cardLv = {};
+        if (p.cardLv && typeof p.cardLv === 'object') CARD_VALUES.forEach((v) => { const c = Math.min(200, Math.max(0, Math.floor(num(p.cardLv[v])))); if (c && s.cards[v]) s.cardLv[v] = c; });
         s.slots = Math.min(SLOT_MAX, Math.max(SLOT_START, Math.floor(num(p.slots, SLOT_START))));
         s.expr = { cards: [], ops: [] };
         if (p.expr && Array.isArray(p.expr.cards)) {
@@ -410,7 +416,10 @@
         for (let i = 1; i < cards.length; i++) r = ops[i - 1] === '+' ? r + cards[i] : r * cards[i];
         return r;
     }
-    function exprValue(s) { const e = activeExpr(s); return Math.max(1, evalExpr(e.cards, e.ops)); }
+    // カードの強さ: 強くするたびに、その数字のカードがすべて元の数字の分だけ増える（7 なら 7 → 14 → 21）
+    function cardLv(s, v) { return (s.cardLv && s.cardLv[v]) || 0; }
+    function cardVal(s, v) { return v * (1 + cardLv(s, v)); }
+    function exprValue(s) { const e = activeExpr(s); return Math.min(1e300, Math.max(1, evalExpr(e.cards.map((v) => cardVal(s, v)), e.ops))); }
     function logMult(s) { return Math.log10(exprValue(s)) + achLog(s) + worldEffectLog(s, 'plain') + towerLog(s); }
     const MAX_LOG = 1e15;
     function logProduction(s) { return Math.min(MAX_LOG, logMult(s) + logNumProduct(s)); }
@@ -539,6 +548,18 @@
         s.cards[v] = (s.cards[v] || 0) + 1;
         return true;
     }
+    function cardUpCost(s, v) {
+        const L = cardLv(s, v);
+        return D(CARD_BASE[v]).mul(2).mul(D(CARD_UP_RATE).pow(L)).mul(D(HEAVY2.rate).pow(heavy(L, HEAVY2.steps, HEAVY2.shift * s.layers[2].count))).floor();
+    }
+    function buyCardUp(s, v) {
+        if (!CARD_BASE[v] || s.seen < 1 || !(s.cards[v] > 0)) return false;
+        const c = cardUpCost(s, v);
+        if (s.layers[1].amt.lt(c)) return false;
+        s.layers[1].amt = s.layers[1].amt.sub(c);
+        s.cardLv[v] = cardLv(s, v) + 1;
+        return true;
+    }
     function buySlot(s) {
         if (s.slots >= SLOT_MAX) return false;
         const c = slotCost(s.slots);
@@ -571,14 +592,22 @@
     }
     function clearExpr(s) { s.expr = { cards: [], ops: [] }; }
     // いちばん大きくなる並べ方（左から順に計算）。小さい順に並べ、足したほうが大きいときだけ足す
-    function bestExpr(cards) {
-        const a = cards.slice().sort((x, y) => x - y);
+    // val を渡すと、カードの数字をその値として計算する（強くしたカード）
+    function bestExpr(cards, val = (v) => v) {
+        const a = cards.slice().sort((x, y) => val(x) - val(y));
         const ops = [];
-        let r = a[0] || 1;
+        let r = a.length ? val(a[0]) : 1;
         for (let i = 1; i < a.length; i++) {
-            if (r + a[i] >= r * a[i]) { ops.push('+'); r += a[i]; } else { ops.push('×'); r *= a[i]; }
+            const x = val(a[i]);
+            if (r + x >= r * x) { ops.push('+'); r += x; } else { ops.push('×'); r *= x; }
         }
-        return { cards: a, ops, value: a.length ? r : 1 };
+        return { cards: a, ops, value: r };
+    }
+    // 式に使うカード: 強さを込めて大きい順に、枠の数まで
+    function bestHand(s) {
+        const all = [];
+        for (const v of CARD_VALUES) for (let i = 0; i < (s.cards[v] || 0); i++) all.push(v);
+        return bestExpr(all.sort((a, b) => cardVal(s, b) - cardVal(s, a)).slice(0, s.slots), (v) => cardVal(s, v));
     }
 
     // ---- 段に進む ----
@@ -632,6 +661,7 @@
     function resetCalc(s) {
         const L = s.layers[1];
         L.amt = D(0); L.total = D(0); L.time = 0;
+        s.cardLv = {};
         if (!lv(s, 's_keepC')) { s.cards = { 1: 2 }; s.slots = SLOT_START; s.expr = { cards: [1, 1], ops: ['×'] }; }
         if (!lv(s, 's_keepU')) UPGRADES.forEach((u) => { if (u.layer === 1 && u.id !== 'c_auto' && u.id !== 'c_autoP') s.up[u.id] = 0; });
     }
@@ -729,6 +759,18 @@
         if (floorHas(s, 'f_auto') && s.auto.l2 && autoReady(s, 2)) { prestige(s, 2); return; }
         if (lv(s, 'c_autoP') && s.auto.l1 && autoReady(s, 1)) prestige(s, 1);
     }
+    // 強くすると得な数字: 式に使っている枚数あたりの値段がいちばん安いもの
+    function bestCardUp(s) {
+        let best = 0, bc = null;
+        const use = bestHand(s).cards;
+        for (const v of CARD_VALUES) {
+            const n = use.filter((x) => x === v).length;
+            if (!n) continue;
+            const c = cardUpCost(s, v).div(n);
+            if (!bc || c.lt(bc)) { bc = c; best = v; }
+        }
+        return best;
+    }
     // 演算の階: 点の強化 → 枠 → 大きいカードの順に買い、いちばん大きくなる式に並べる
     function autoCalc(s) {
         if (s.seen < 1) return;
@@ -744,13 +786,14 @@
                 const lo = CARD_VALUES.find((v) => s.cards[v] > 0) || 1;
                 for (let v = 9; v > lo; v--) if (buyCard(s, v)) { b = true; break; }
             }
+            // 式に多く使っている数字ほど、強くすると伸びる
+            const up = bestCardUp(s);
+            if (up && buyCardUp(s, up)) b = true;
             if (!b) break;
             changed = true;
         }
         if (changed || s.expr.cards.length < Math.min(s.slots, CARD_VALUES.reduce((a, v) => a + (s.cards[v] || 0), 0))) {
-            const all = [];
-            for (const v of CARD_VALUES) for (let i = 0; i < (s.cards[v] || 0); i++) all.push(v);
-            const best = bestExpr(all.sort((a, b) => b - a).slice(0, s.slots));
+            const best = bestHand(s);
             s.expr = { cards: best.cards, ops: best.ops };
         }
     }
@@ -783,7 +826,7 @@
         Decimal, D, toDec, SAVE_VERSION, NUM_NAMES, NUM_COUNT, NUM_START, LAYERS, LAYER0, UPGRADES, UP,
         CARD_VALUES, SLOT_MAX, OPS, ACHIEVEMENTS, ACH_MULT, HIST_MAX, WORLD_RULES, WR, WORLD_MAX, FLOORS, FLOOR_MULT,
         worldLog, worldEffectLog, worldSlots, worldStep, setWorldRule, makeWorld, floorHas, floorOpt, floorCost, floorCostAt, buildFloor, canSwitchFloor, switchFloor, towerLog, growRate, gainMult, autoCalc,
-        makeDefault, fromSave, lv, step, growCost, rerollCost, openLimit, OFFER_KINDS, CHEAP_N, GROW_UP, HEAVY1, HEAVY3, HEAVY4, heavy, runStep, rollOffers, offerScore, bestOffer, pick, reroll, logNumProduct, evalExpr, exprValue, activeExpr, bestExpr,
+        makeDefault, fromSave, lv, step, growCost, rerollCost, openLimit, OFFER_KINDS, CHEAP_N, GROW_UP, HEAVY1, HEAVY3, HEAVY4, heavy, runStep, rollOffers, offerScore, bestOffer, pick, reroll, logNumProduct, evalExpr, exprValue, activeExpr, bestExpr, bestHand, bestCardUp, cardLv, cardVal, cardUpCost, buyCardUp, CARD_UP_RATE, HEAVY2,
         logMult, logProduction, production, growRatio, logN, smallest, autoGrow,
         cardCost, buyCard, slotCost, buySlot, handCount, placeCard, removeCard, toggleOp, clearExpr,
         pendingGain, nextGainLog, canPrestige, prestige, tick, runAutos, catchUp,

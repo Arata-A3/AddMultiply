@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.14';
+    const APP_VERSION = '2.15';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -257,7 +257,7 @@
           </div>
           <div class="card expr-card">
             <div class="ex-head"><h2>式</h2><button type="button" class="btn btn-small" id="expr-clear">${icon('reset')}全部外す</button></div>
-            <p class="hint">手元のカードを押すと式の右に置き、式のカードを押すと外します。カードの間の記号を押すと「+」と「×」が入れ替わります。式は左から順に計算します。</p>
+            <p class="hint">手元のカードを押すと式の右に置き、式のカードを押すと外します。カードの間の記号を押すと「+」と「×」が入れ替わります。式は左から順に計算します。カードを強くすると、その数字のカードがすべて元の数字の分だけ大きくなります。</p>
             <div class="expr" id="expr"></div>
             <div class="ex-result"><span>答え</span><b class="num" id="expr-val"></b><span class="ex-note">毎秒の生産に掛かります</span></div>
           </div>
@@ -267,6 +267,8 @@
           </div>
           <div class="shop-head"><h2>星のかけらのショップ</h2></div>
           <div class="cshop" id="cshop"></div>
+          <div class="shop-sub" id="cup-head"><h3>カードを強くする</h3><p class="hint">強くするほど値段が上がり、ある所からさらに上がりやすくなります。惑星の核に換えると強さは最初に戻り、換えた回数が増えるほど上がりやすくなる所が先にずれます。</p></div>
+          <div class="cshop" id="cupshop"></div>
           <div class="shop" id="calc-shop"></div>`;
         $('calc-go').addEventListener('click', () => doPrestige(1));
         $('expr-clear').addEventListener('click', () => { if (!s.expr.cards.length) return; AM.clearExpr(s); Sound.up(0); render(true); saveGame(); });
@@ -304,6 +306,25 @@
             cshop.appendChild(b);
             return { v, b, own: b.querySelector('.cb-own'), cost: b.querySelector('.cb-cost') };
         });
+        // カードを強くする
+        const cupshop = $('cupshop');
+        const cupBtns = AM.CARD_VALUES.map((v) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'cbuy';
+            b.innerHTML = `<span class="ctile"></span><span class="cb-text"><span class="cb-own num"></span><span class="cb-cost num"></span></span>`;
+            holdable(b, (combo) => {
+                const before = AM.exprValue(s);
+                if (!AM.buyCardUp(s, v)) return;
+                Sound.up(combo);
+                flash(b, 'bump');
+                if (canFloat(b)) floatText(b, `${v} → ${AM.cardVal(s, v)}`);
+                exprFloat(b, before);
+                render(true);
+            });
+            cupshop.appendChild(b);
+            return { v, b, tile: b.querySelector('.ctile'), own: b.querySelector('.cb-own'), cost: b.querySelector('.cb-cost') };
+        });
         const slotB = document.createElement('button');
         slotB.type = 'button';
         slotB.className = 'cbuy';
@@ -318,7 +339,7 @@
         const ups = makeShop($('calc-shop'), 1);
         const autos = $('calc-autos');
         autoEls.push(makeSwitch(autos, 'buy', '自動レベルアップ', () => AM.lv(s, 'c_auto')), makeSwitch(autos, 'l1', '自動で星のかけらに換える', () => AM.lv(s, 'c_autoP')), makeSwitch(autos, 'calc', '自動でカードを買い、式を組む', () => AM.floorHas(s, 'f_calc')));
-        calcUi = { cardBtns, slotB, slotOwn: slotB.querySelector('.cb-own'), slotCost: slotB.querySelector('.cb-cost'), ups };
+        calcUi = { cardBtns, cupBtns, slotB, slotOwn: slotB.querySelector('.cb-own'), slotCost: slotB.querySelector('.cb-cost'), ups };
     }
     // 分割: 世界
     const EFF_LABEL = { plain: '毎秒の生産', solo: '1 レベルで増える量', pair: '手に入る星のかけら', steep: '手に入る惑星の核' };
@@ -977,6 +998,11 @@
         setText($('cheap-left'), left.length ? `、${left.join('、')}` : '');
     }
 
+    // 強くしたカードは色を変え、桁が多いと字を小さくする
+    function tileCls(v) {
+        const n = String(AM.cardVal(s, v)).length;
+        return 'ctile' + (AM.cardLv(s, v) ? ' up' : '') + (n >= 4 ? ' w4' : n === 3 ? ' w3' : '');
+    }
     function renderCalc() {
         const st = s.layers[1];
         setNum($('pt-amt'), fmt(st.amt));
@@ -990,7 +1016,7 @@
         let html = '';
         for (let i = 0; i < s.slots; i++) {
             if (i > 0) html += i < e.cards.length ? `<button type="button" class="op${e.ops[i - 1] === '+' ? ' plus' : ''}" data-op="${i - 1}" aria-label="記号を入れ替える">${e.ops[i - 1]}</button>` : '<span class="op-empty"></span>';
-            html += i < e.cards.length ? `<button type="button" class="ctile" data-rm="${i}" aria-label="${e.cards[i]} を外す">${e.cards[i]}</button>` : '<span class="ctile empty"></span>';
+            html += i < e.cards.length ? `<button type="button" class="${tileCls(e.cards[i])}" data-rm="${i}" aria-label="${AM.cardVal(s, e.cards[i])} を外す">${AM.cardVal(s, e.cards[i])}</button>` : '<span class="ctile empty"></span>';
         }
         const ex = $('expr');
         if (ex.dataset.h !== html) { ex.dataset.h = html; ex.innerHTML = html; }
@@ -1000,7 +1026,7 @@
         let hh = '';
         for (const v of AM.CARD_VALUES) {
             const n = AM.handCount(s, v);
-            if (n > 0) hh += `<button type="button" class="hcard" data-v="${v}"><span class="ctile">${v}</span>${n > 1 ? `<span class="hc-n num">${n} 枚</span>` : ''}</button>`;
+            if (n > 0) hh += `<button type="button" class="hcard" data-v="${v}"><span class="${tileCls(v)}">${AM.cardVal(s, v)}</span>${n > 1 ? `<span class="hc-n num">${n} 枚</span>` : ''}</button>`;
         }
         if (!hh) hh = '<p class="hint">手元にカードはありません。下でカードを買えます。</p>';
         const hd = $('hand');
@@ -1016,6 +1042,22 @@
             setText(c.cost, `${fmt(cost)} かけら`);
             setDis(c.b, st.amt.lt(cost));
         });
+        let anyUp = false;
+        calcUi.cupBtns.forEach((c) => {
+            const vis = (s.cards[c.v] || 0) > 0;
+            if (c.b.hidden === vis) c.b.hidden = !vis;
+            if (!vis) return;
+            anyUp = true;
+            const cost = AM.cardUpCost(s, c.v), now = AM.cardVal(s, c.v);
+            const cls = tileCls(c.v);
+            if (c.tile.className !== cls) c.tile.className = cls;
+            setText(c.tile, String(now));
+            setText(c.own, `${c.v} のカード ${now} → ${now + c.v}`);
+            setText(c.cost, `${fmt(cost)} かけら`);
+            setDis(c.b, st.amt.lt(cost));
+        });
+        const ch = $('cup-head');
+        if (ch.hidden === anyUp) ch.hidden = !anyUp;
         const maxed = s.slots >= AM.SLOT_MAX;
         setText(calcUi.slotOwn, `式の長さ ${s.slots}`);
         setText(calcUi.slotCost, maxed ? 'これ以上増やせません' : `式を長くする ${fmt(AM.slotCost(s.slots))} かけら`);
