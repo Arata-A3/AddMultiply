@@ -551,3 +551,9 @@ button.ctile:hover { border-color: var(--danger); }
     .offer .o-big { min-width: 5.2em; }
     .offer .o-sub { flex: 1 1 8em; }
 }
+
+/* 時の粒: 加速中のしるし */
+.fast-badge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-text); font-size: 11px; font-weight: 700; vertical-align: 1px; }
+#pane-rest .lh-autos { align-items: center; }
+#pane-rest #rest-left { font-size: 13px; color: var(--muted); }
+#pane-rest > .hint { margin: 2px 2px 8px; }
