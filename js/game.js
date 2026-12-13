@@ -94,6 +94,45 @@
     const UP = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
     function headStart(L) { return L ? 10 ** (2 * L) : START_N; }
 
+    // ---- 時の粒: 閉じている間は進まず、閉じていた 1 分ごとに 1 つたまる ----
+    const REST_MAX_SEC = 24 * 3600;   // 1 回に数える閉じていた時間の上限
+    const REST_SPEED = 2;             // 加速の速さ（「加速を強く」1 回で +1）
+    const REST_FREE_N = 10;           // 引き直し券 1 回で、無料になる引き直しの回数
+    const REST_UPS = [
+        { id: 't_prod', name: '時の恵み', max: Infinity, cost: (L) => 10 * 2 ** L, desc: (L) => `エネルギーの毎秒の生産が ×2 になる。今は ×${fmtPlain(2 ** L)}` },
+        { id: 't_speed', name: '加速を強く', max: 3, cost: (L) => [60, 240, 960][L] || Infinity, desc: (L) => (L < 3 ? `加速の速さが ${REST_SPEED + L} 倍から ${REST_SPEED + L + 1} 倍になる` : `加速の速さは ${REST_SPEED + L} 倍`) },
+        { id: 't_free', name: '引き直し券', max: Infinity, use: true, cost: () => 5, desc: (L, s) => `レベルアップの引き直しが ${REST_FREE_N} 回無料になる。今は残り ${s.rest.free} 回` },
+    ];
+    const RUP = Object.fromEntries(REST_UPS.map((u) => [u.id, u]));
+    const restLv = (s, id) => s.rest.lv[id] || 0;
+    function restCost(s, id) { return RUP[id].cost(restLv(s, id)); }
+    function canBuyRest(s, id) { return restLv(s, id) < RUP[id].max && s.rest.amt >= restCost(s, id); }
+    function buyRest(s, id) {
+        if (!canBuyRest(s, id)) return false;
+        s.rest.amt -= restCost(s, id);
+        if (id === 't_free') s.rest.free += REST_FREE_N;
+        else s.rest.lv[id] = restLv(s, id) + 1;
+        return true;
+    }
+    // 閉じていた秒数から、時の粒を足す。足した数を返す
+    function addRest(s, sec) {
+        const g = Math.min(Math.max(0, sec), REST_MAX_SEC) / 60;
+        s.rest.amt += g;
+        s.rest.total += g;
+        return g;
+    }
+    function restSpeed(s) { return s.rest.fast && s.rest.amt > 0 ? REST_SPEED + restLv(s, 't_speed') : 1; }
+    // 画面を開いている間の進み。加速中は速く進め、1 分ごとに時の粒を 1 つ使う
+    function run(s, dt) {
+        if (!(dt > 0)) return;
+        const sp = restSpeed(s);
+        tick(s, dt * sp);
+        if (sp > 1) {
+            s.rest.amt = Math.max(0, s.rest.amt - dt / 60);
+            if (s.rest.amt <= 0) s.rest.fast = false;
+        }
+    }
+
     // ---- 分割: 世界 ----
     // 世界は小さな均衡の段を、いちばん小さい数から自動で育てて進む。決まりで使える数や値段が変わる。
     // w = 世界の数の桁（log10）。効き目は w から決まる。
@@ -303,6 +342,7 @@
             lastSeen: 0,
             ach: {},
             hist: { iv: HIST_IV, pts: [], ev: [] },   // 数の記録（グラフ用）
+            rest: { amt: 0, total: 0, lv: {}, free: 0, fast: false },   // 時の粒（どの段に換えても残る）
         };
         rollOffers(s);
         return s;
@@ -383,6 +423,14 @@
         s.bestLog = Math.max(0, num(p.bestLog));
         s.playTime = Math.max(0, num(p.playTime));
         if (p.ach && typeof p.ach === 'object') ACHIEVEMENTS.forEach((a) => { if (p.ach[a.id]) s.ach[a.id] = 1; });
+        const r = p.rest;
+        if (r && typeof r === 'object') {
+            s.rest.amt = Math.max(0, num(r.amt));
+            s.rest.total = Math.max(s.rest.amt, num(r.total));
+            s.rest.free = Math.max(0, Math.floor(num(r.free)));
+            s.rest.fast = r.fast === true && s.rest.amt > 0;
+            if (r.lv && typeof r.lv === 'object') REST_UPS.forEach((u) => { if (!u.use) { const L = Math.min(u.max, Math.max(0, Math.floor(num(r.lv[u.id])))); if (L) s.rest.lv[u.id] = L; } });
+        }
         const h = p.hist;
         if (h && typeof h === 'object') {
             const pairs = (a) => (Array.isArray(a) ? a.filter((x) => Array.isArray(x) && Number.isFinite(x[0]) && Number.isFinite(x[1])).map((x) => [x[0], x[1]]) : []);
@@ -420,7 +468,7 @@
     function cardLv(s, v) { return (s.cardLv && s.cardLv[v]) || 0; }
     function cardVal(s, v) { return v * (1 + cardLv(s, v)); }
     function exprValue(s) { const e = activeExpr(s); return Math.min(1e300, Math.max(1, evalExpr(e.cards.map((v) => cardVal(s, v)), e.ops))); }
-    function logMult(s) { return Math.log10(exprValue(s)) + achLog(s) + worldEffectLog(s, 'plain') + towerLog(s); }
+    function logMult(s) { return Math.log10(exprValue(s)) + achLog(s) + worldEffectLog(s, 'plain') + towerLog(s) + restLv(s, 't_prod') * Math.LOG10E * Math.LN2; }
     const MAX_LOG = 1e15;
     function logProduction(s) { return Math.min(MAX_LOG, logMult(s) + logNumProduct(s)); }
     function production(s) { return Decimal.pow(10, logProduction(s)); }
@@ -527,6 +575,7 @@
         return idx;
     }
     function reroll(s) {
+        if (s.rest.free > 0) { s.rest.free -= 1; rollOffers(s); return true; }
         const c = rerollCost(s);
         if (s.n.lt(c)) return false;
         s.n = s.n.sub(c);
@@ -830,6 +879,7 @@
         logMult, logProduction, production, growRatio, logN, smallest, autoGrow,
         cardCost, buyCard, slotCost, buySlot, handCount, placeCard, removeCard, toggleOp, clearExpr,
         pendingGain, nextGainLog, canPrestige, prestige, tick, runAutos, catchUp,
+        REST_UPS, RUP, REST_MAX_SEC, REST_SPEED, REST_FREE_N, restLv, restCost, canBuyRest, buyRest, addRest, restSpeed, run,
         upCost, upMaxed, canBuyUp, buyUp, achCount, achLog, checkAch, headStart,
     };
 });

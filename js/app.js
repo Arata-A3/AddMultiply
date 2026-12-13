@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.15';
+    const APP_VERSION = '2.16';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -43,6 +43,7 @@
         pin: '<path d="M9 3h6l-1 6 3 3H7l3-3z"/><path d="M12 12v9"/>',
         auto: '<path d="M20 11a8 8 0 0 0-14.3-4.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15.5"/><path d="M20 20v-4.5h-4.5"/>',
         hint: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
+        hourglass: '<path d="M6 3h12M6 21h12"/><path d="M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9"/>',
         medal: '<circle cx="12" cy="15" r="6"/><path d="M8.5 10.2L6 3h4l2 5 2-5h4l-2.5 7.2"/><path d="M12 12.5v5"/>',
     };
     function icon(name) {
@@ -651,6 +652,74 @@
         }
     }
 
+    // 時の粒: 閉じていた時間でたまり、加速とショップに使う
+    let restUi = null;
+    function buildRest() {
+        const pane = $('pane-rest');
+        pane.innerHTML = `
+          <div class="card layer-head" style="--lc: var(--accent)">
+            <div class="lh-top">
+              <div class="lh-cur"><span class="lh-ic">${icon('hourglass')}</span><div><div class="label">時の粒</div><div class="value num" id="rest-amt"></div></div></div>
+            </div>
+            <p class="hint">ゲームを閉じている間は進みません。代わりに、閉じていた 1 分ごとに時の粒が 1 つたまります。1 回にたまるのは 24 時間分までです。タブを裏に回している間は、今までどおり進みます。</p>
+            <dl class="lh-stats">
+              <div><dt>これまでにたまった数</dt><dd class="num" id="rest-total"></dd></div>
+            </dl>
+          </div>
+          <div class="card">
+            <h2>時間のたくわえ</h2>
+            <p class="hint" id="rest-fast-hint"></p>
+            <div class="lh-autos"><label class="switch" id="rest-fast-wrap"><input type="checkbox" id="rest-fast"><span>加速する</span></label><span class="num" id="rest-left"></span></div>
+          </div>
+          <div class="shop-head"><h2>時の粒のショップ</h2></div>
+          <p class="hint">ここで買ったものは、どの段に換えてもずっと残ります。</p>
+          <div class="shop" id="rest-shop"></div>`;
+        $('rest-fast').addEventListener('change', (e) => {
+            s.rest.fast = e.target.checked && s.rest.amt > 0;
+            e.target.checked = s.rest.fast;
+            if (s.rest.fast) Sound.up(0);
+            render(true);
+            saveGame();
+        });
+        const ups = AM.REST_UPS.map((u) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'up';
+            b.innerHTML = `<span class="up-name"></span><span class="up-desc"></span><span class="up-foot"><span class="up-lv num"></span><span class="up-cost num"></span></span>`;
+            holdable(b, (combo) => {
+                if (!AM.buyRest(s, u.id)) return;
+                Sound.up(combo);
+                flash(b, 'bump');
+                if (canFloat(b)) floatText(b, u.id === 't_free' ? `無料 残り ${s.rest.free} 回` : `Lv ${AM.restLv(s, u.id)}`);
+                render(true);
+            });
+            $('rest-shop').appendChild(b);
+            return { u, b, name: b.querySelector('.up-name'), desc: b.querySelector('.up-desc'), lv: b.querySelector('.up-lv'), cost: b.querySelector('.up-cost') };
+        });
+        restUi = { ups };
+    }
+    const restText = (x) => String(Math.floor(x + 1e-9));
+    function renderRest() {
+        const r = s.rest;
+        setNum($('rest-amt'), restText(r.amt));
+        setNum($('rest-total'), restText(r.total));
+        const sp = AM.REST_SPEED + AM.restLv(s, 't_speed');
+        setText($('rest-fast-hint'), `時の粒 1 つで 1 分の間、ゲームが ${sp} 倍の速さで進みます。加速は画面を開いている間だけ進み、時の粒がなくなると止まります。`);
+        const inp = $('rest-fast');
+        if (inp.checked !== r.fast) inp.checked = r.fast;
+        inp.disabled = !r.fast && r.amt < 1 / 60;
+        setText($('rest-left'), r.amt > 0 ? `残り ${fmtTime(r.amt * 60)}` : '');
+        restUi.ups.forEach((c) => {
+            const L = AM.restLv(s, c.u.id), mx = L >= c.u.max;
+            setText(c.name, c.u.name);
+            setText(c.desc, c.u.desc(L, s));
+            setText(c.lv, c.u.use ? '' : mx ? `Lv ${L} 最大` : `Lv ${L}`);
+            setText(c.cost, mx ? '' : `${fmt(AM.restCost(s, c.u.id))} 時の粒`);
+            c.b.classList.toggle('maxed', mx);
+            setDis(c.b, !AM.canBuyRest(s, c.u.id));
+        });
+    }
+
     // ---- タブ ----
     let currentTab = 'bal';
     function switchTab(name) {
@@ -898,7 +967,7 @@
 
         document.querySelectorAll('.tab').forEach((t) => {
             const tb = t.dataset.tab;
-            const hide = tb === 'calc' ? s.seen < 1 : tb === 'split' ? s.seen < 2 : tb === 'tower' ? s.seen < 3 : tb === 'ach' ? AM.achCount(s) === 0 : false;
+            const hide = tb === 'calc' ? s.seen < 1 : tb === 'split' ? s.seen < 2 : tb === 'tower' ? s.seen < 3 : tb === 'ach' ? AM.achCount(s) === 0 : tb === 'rest' ? !(s.rest.total > 0) : false;
             if (t.hidden !== hide) t.hidden = hide;
         });
 
@@ -923,10 +992,14 @@
         if (currentTab === 'calc') renderCalc();
         if (currentTab === 'split') renderSplit();
         if (currentTab === 'tower') renderTower();
+        if (currentTab === 'rest') renderRest();
         if (currentTab === 'settings') renderSettings();
         if (currentTab === 'ach') renderAch();
         if (currentTab === 'graph') renderGraph(force);
         renderSpark();
+        const sp = AM.restSpeed(s), fb = $('fast-badge');
+        if (fb.hidden !== (sp <= 1)) fb.hidden = sp <= 1;
+        if (sp > 1) setText(fb, `${sp} 倍の速さ`);
     }
 
     // 生産の式。狭い画面では掛ける数をまとめた 1 行にし、押すと全部を出す
@@ -988,8 +1061,8 @@
         balUi.offers.forEach((b) => setDis(b, !can));
         setDis(balUi.best, !can);
         const rc = AM.rerollCost(s);
-        setNum($('reroll-cost'), `値段 ${fmt(rc)}`);
-        setDis(balUi.reroll, s.n.lt(rc));
+        setNum($('reroll-cost'), s.rest.free > 0 ? `無料 残り ${s.rest.free} 回` : `値段 ${fmt(rc)}`);
+        setDis(balUi.reroll, s.rest.free <= 0 && s.n.lt(rc));
         setNum($('total-prod'), fmt(D(10).pow(AM.logNumProduct(s)).round()));
         setNum($('grow-cost'), fmt(cost));
         const left = [];
@@ -1431,6 +1504,13 @@
     function snapshot() {
         return { n: s.n, rate: totalRate(), amt: s.layers.map((L) => L && L.amt), count: s.layers.map((L) => L && L.count), floors: s.floors };
     }
+    // 閉じていた間は進めず、時の粒を渡す
+    function showRest(sec, got, before) {
+        const capped = sec > AM.REST_MAX_SEC;
+        $('away-time').textContent = `閉じていた ${fmtTime(sec)} の間、ゲームは止まっていました。代わりに時の粒を ${restText(got)} 個手に入れました${capped ? '。1 回にたまるのは 24 時間分までです' : ''}。時の粒のタブで、加速やショップに使えます。`;
+        $('away-rows').innerHTML = `<div><dt>時の粒</dt><dd class="num">${esc(`${restText(before)} から ${restText(s.rest.amt)}`)}</dd></div>`;
+        openDialog($('dlg-away'));
+    }
     function showAway(sec, before) {
         const rows = [];
         rows.push(['エネルギー', `${fmt(before.n)} から ${fmt(s.n)}`]);
@@ -1482,7 +1562,11 @@
         lastTick = now;
         if (!(dt > 0)) return;
         if (dt > 2) catchUpAway(dt, 3600);   // 裏に回っていた分（タブの切り替え・最小化）
-        else AM.tick(s, dt);
+        else {
+            const wasFast = s.rest.fast;
+            AM.run(s, dt);
+            if (wasFast && !s.rest.fast) notify('時の粒がなくなったので、加速を止めました');
+        }
         recordRecent();
         announce();
         if (s.seen > lastSeenSaved) {
@@ -1513,6 +1597,7 @@
         buildCalc();
         buildSplit();
         buildTower();
+        buildRest();
         buildBar();
         buildAch();
         buildBars();
@@ -1527,10 +1612,14 @@
             SaveStore.keepPreUpdate(JSON.stringify(raw));
             showUpdateNotice();
         }
-        // 離れていた分を進める（最大 24 時間）。前の作りのセーブからは進めない
+        // 閉じていた間は進めず、時の粒を渡す（最大 24 時間分）。前の作りのセーブからは渡さない
         if (s.lastSeen > 0 && !s.migrated) {
             const away = (Date.now() - s.lastSeen) / 1000;
-            if (away > 5) catchUpAway(away);
+            if (away > 5) {
+                const before = s.rest.amt;
+                const got = AM.addRest(s, away);
+                if (got >= 1) showRest(away, got, before);
+            }
         }
         delete s.migrated;
         seedRecent();
