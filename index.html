@@ -20,7 +20,7 @@
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary">
 <script>try { const a = JSON.parse(localStorage.getItem('addmultiply_save') || '{}').appearance; if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a; } catch (e) { }</script>
-<link rel="stylesheet" href="css/style.css?v=2.8">
+<link rel="stylesheet" href="css/style.css?v=2.9">
 </head>
 <body>
 <div id="app">
@@ -50,12 +50,12 @@
   <main id="panes">
     <section class="pane" id="pane-bal">
       <div class="pane-head">
-        <p class="hint">倍率をすべて掛けた分だけ、上のエネルギーが毎秒増えます。レベルアップの値段はどの倍率も同じで、上げるたびに高くなります。今の値段は <b class="num" id="grow-cost"></b> です。</p>
+        <p class="hint">倍率をすべて掛けた分だけ、上のエネルギーが毎秒増えます。レベルアップでは、3 つの候補から 1 つを選びます。値段はどれを選んでも同じで、選ぶたびに高くなります。</p>
         <div class="head-actions">
           <label class="switch" id="auto-buy-wrap" hidden><input type="checkbox" id="auto-buy"><span>自動レベルアップ</span></label>
         </div>
       </div>
-      <div class="factor-list" id="num-list"></div>
+      <div class="bal-box" id="num-list"></div>
     </section>
     <section class="pane" id="pane-calc"></section>
     <section class="pane" id="pane-split"></section>
@@ -134,7 +134,7 @@
     </section>
   </main>
 
-  <footer class="foot"><button type="button" class="version" id="version">v2.8</button></footer>
+  <footer class="foot"><button type="button" class="version" id="version">v2.9</button></footer>
 </div>
 
 <dialog class="dlg" id="dlg-confirm">
@@ -191,11 +191,11 @@
 
 <div class="toast" id="toast" popover="manual"></div>
 
-<script src="lib/break_infinity.min.js?v=2.8"></script>
-<script src="js/game.js?v=2.8"></script>
-<script src="js/save-store.js?v=2.8"></script>
-<script src="js/version-history.js?v=2.8"></script>
-<script src="js/sound.js?v=2.8"></script>
-<script src="js/app.js?v=2.8"></script>
+<script src="lib/break_infinity.min.js?v=2.9"></script>
+<script src="js/game.js?v=2.9"></script>
+<script src="js/save-store.js?v=2.9"></script>
+<script src="js/version-history.js?v=2.9"></script>
+<script src="js/sound.js?v=2.9"></script>
+<script src="js/app.js?v=2.9"></script>
 </body>
 </html>
