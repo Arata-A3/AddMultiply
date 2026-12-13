@@ -403,9 +403,15 @@ await sleep(150);
 check('塔の階が 8 つ出る', (await ev(`document.querySelectorAll('#floors .floor').length`)) === 8);
 check('建てた階が分かる', (await ev(`document.querySelectorAll('#floors .floor.built').length`)) === 6);
 await shot('390x844-tower');
-await click('#floors .floor.next .fl-build');
+check('階ごとに 2 つの働きが出る', (await ev(`document.querySelectorAll('#floors .floor:nth-child(1) .fl-opt').length`)) === 2 && (await ev(`document.querySelectorAll('#floors .floor:nth-child(8) .fl-opt').length`)) === 1);
+await click('#floors .floor.next .fl-opt[data-k="1"]');
 await sleep(150);
-check('石で次の階を建てる', await ev(`__am.s.floors === 7 && __am.s.layers[3].amt.eq(1000)`));
+check('石で次の階を、選んだ働きで建てる', await ev(`__am.s.floors === 7 && __am.s.layers[3].amt.eq(1000) && __am.s.fpick[6] === 1 && AM.floorHas(__am.s, 'f_core') && !AM.floorHas(__am.s, 'f_light')`));
+check('建てたばかりの階は選び直せない', await ev(`!AM.canSwitchFloor(__am.s, 6) && document.querySelector('#floors .floor:nth-child(7) .fl-opt[data-k="0"]').disabled`));
+check('石に換えると選び直せる', await ev(`(() => { const s = AM.fromSave(JSON.parse(JSON.stringify(__am.s))); s.n = AM.D('1e200'); AM.prestige(s, 3); const ok1 = AM.canSwitchFloor(s, 6) && AM.switchFloor(s, 6, 0); return ok1 && AM.floorHas(s, 'f_light') && !AM.canSwitchFloor(s, 6) && !AM.switchFloor(s, 6, 1); })()`));
+check('選んだ働きはセーブから戻る', await ev(`(() => { const r = AM.fromSave(JSON.parse(JSON.stringify(__am.s))); return r.fpick[6] === 1 && r.flock[6] === true; })()`));
+check('前のセーブは今までと同じ働きになる', await ev(`(() => { const p = JSON.parse(JSON.stringify(__am.s)); delete p.fpick; delete p.flock; const r = AM.fromSave(p); return ['f_calc', 'f_seed', 'f_auto', 'f_mem', 'f_world', 'f_base', 'f_light'].every((id) => AM.floorHas(r, id)) && AM.canSwitchFloor(r, 0); })()`));
+check('働きの強さ', await ev(`(() => { const s = AM.makeDefault(); s.floors = 7; const a = AM.towerLog(s); s.fpick = [0, 1, 0, 1, 1, 1, 0, 0]; return AM.towerLog(s) > a && Math.abs(AM.gainMult(s, 1).toNumber() - 3 * AM.gainMult(AM.makeDefault(), 1).toNumber()) < 1e-9 && AM.growRate(s) === 1.23 && AM.step(s).toNumber() === 10; })()`));
 check('建てたあと次の階のボタンが動く', await ev(`!!document.querySelector('#floors .floor:nth-child(8).next')`));
 // 分割に進めるようになったばかり
 await ev(`(() => { const s = AM.makeDefault(); s.seen = 2; s.layers[1].count = 3; s.n = AM.D('1e31'); __am.s = s; __am.switchTab('split'); })()`);

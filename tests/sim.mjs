@@ -1,8 +1,8 @@
 // バランスの確認: 考えて遊ぶ人と、力押しで遊ぶ人をまねて、節目に届く時間を比べる。
 // 使い方: node tests/sim.mjs [時間の上限(分)] [smart,lazy,brute]
-//   smart: いちばん小さい数を育てる。カードは足し算・掛け算を使い分ける
-//   lazy: 5 秒ごとに順番に 1 つの数を買えるだけ育てる。カードは全部 × でつなぐ
-//   brute: いつも A だけ育てる。カードは全部 × でつなぐ
+//   smart: おまかせと同じ候補を選ぶ。カードは足し算・掛け算を使い分ける
+//   lazy: 5 秒ごとに、いちばん左の候補を買えるだけ選ぶ。カードは全部 × でつなぐ
+//   brute: A を上げる候補があれば選び、なければいちばん左を選ぶ。カードは全部 × でつなぐ
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const AM = require('../js/game.js');
@@ -12,6 +12,8 @@ const fmtT = (t) => `${Math.floor(t / 60)}m${String(Math.floor(t) % 60).padStart
 
 // 世界の決まりの選び方（枠の順に置く）。環境変数 RULES=plain,pair,solo,steep で変えられる
 const RULES = (process.env.RULES || 'plain,pair,solo,steep').split(',');
+// 塔の階ごとに選ぶ働き（0 か 1）。環境変数 PICK=0,1,0,... で変えられる
+const PICK = (process.env.PICK || '').split(',').map(Number);
 
 function run(kind) {
     const s = AM.makeDefault();
@@ -20,13 +22,10 @@ function run(kind) {
     let t = 0, splitRun = 0, towerRun = 0;
     while (t < mins * 60) {
         // 育てる
-        while (AM.openNext(s));
         if (!(AM.lv(s, 'c_auto') && s.auto.buy)) {
-            for (let n = 0; n < 200; n++) {
-                if (kind === 'smart') { if (!AM.grow(s, AM.smallest(s))) break; }
-                else if (kind === 'lazy') { AM.growMax(s, Math.floor(t / 5) % s.open); break; }
-                else if (!AM.grow(s, 0)) break;
-            }
+            if (kind === 'smart') AM.autoGrow(s);
+            else if (kind === 'lazy') { if (Math.floor(t) % 5 === 0) for (let n = 0; n < 200 && AM.pick(s, 0) !== null; n++); }
+            else for (let n = 0; n < 200; n++) { const j = s.offers.findIndex((o) => o.t === 'add' && o.i === 0); if (AM.pick(s, j >= 0 ? j : 0) === null) break; }
         }
         // 点を使う（演算の階があれば任せる）
         if (s.seen >= 1 && !AM.floorHas(s, 'f_calc')) {
@@ -57,7 +56,7 @@ function run(kind) {
             for (let i = 0; i < AM.worldSlots(s); i++) if (!s.worlds[i] || !s.worlds[i].rule) AM.setWorldRule(s, i, RULES[i % RULES.length]);
             for (const id of ['s_slot', 's_keepC', 's_keepU', 's_wstep']) while (AM.canBuyUp(s, id)) AM.buyUp(s, id);
         }
-        if (s.seen >= 3) while (AM.buildFloor(s)) mark('f' + s.floors, t);
+        if (s.seen >= 3) while (AM.buildFloor(s, PICK[s.floors] || 0)) mark('f' + s.floors, t);
         // 塔: 手に入る石が持っている石以上、またはこの回が長くなったら
         const gT = AM.pendingGain(s, 3);
         if (gT.gte(1) && (gT.gte(s.layers[3].total.max(1)) || t - towerRun > 1800)) { mark('t' + (s.layers[3].count + 1), t); AM.prestige(s, 3); towerRun = t; splitRun = t; }

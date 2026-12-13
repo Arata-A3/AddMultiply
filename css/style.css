@@ -331,14 +331,25 @@ button.ctile:hover { border-color: var(--danger); }
 .fl-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .fl-text small { color: var(--muted); font-size: 12px; }
 .fl-state { font-size: 13px; color: var(--muted); white-space: nowrap; }
-.fl-build { grid-column: 3; flex-direction: column; gap: 0; line-height: 1.25; padding: 6px 14px; }
-.fl-build:not(.cant) { background: var(--l3); border-color: var(--l3); color: #fff; }
 .floor.built { background: color-mix(in srgb, var(--l3) 12%, var(--panel)); border-color: color-mix(in srgb, var(--l3) 45%, transparent); }
 .floor.built .fl-no, .floor.built .fl-state { color: var(--l3); font-weight: 700; }
 .floor.next { border: 2px dashed var(--l3); padding: 9px 11px; }
-.floor.next .fl-state { display: none; }
 .floor.future { opacity: .6; }
 .floor.bump { animation: bump-up .4s ease-out; }
+.fl-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
+.fl-opts.one { grid-template-columns: 1fr; }
+.fl-opt {
+    display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; text-align: left;
+    border-radius: 9px; border: 1px solid var(--line); background: var(--panel2); color: inherit; font: inherit; cursor: pointer;
+}
+.fl-opt.cant { cursor: default; }
+.floor.next .fl-opt:not(.cant) { border-color: var(--l3); }
+.floor.next .fl-opt:not(.cant):hover { background: color-mix(in srgb, var(--l3) 14%, var(--panel2)); }
+.fl-opt.on { border: 2px solid var(--l3); padding: 7px 9px; background: color-mix(in srgb, var(--l3) 16%, var(--panel2)); }
+.fl-opt.off { opacity: .55; }
+.fl-opt.off:not(.cant) { opacity: .85; border-style: dashed; border-color: var(--l3); }
+.fl-act { font-size: 12px; font-weight: 700; color: var(--l3); }
+.fl-act:empty { display: none; }
 
 /* ---- 設定 ---- */
 .seg { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -464,8 +475,8 @@ button.ctile:hover { border-color: var(--danger); }
     .shop { grid-template-columns: 1fr; }
     .prestige-bar .pb { padding: 5px 8px; gap: 6px; }
     .floor { grid-template-columns: 3.4em minmax(0, 1fr); }
-    .fl-build, .fl-state { grid-column: 2; justify-self: start; }
-    .fl-build { flex-direction: row; gap: 8px; }
+    .fl-state { grid-column: 2; justify-self: start; }
+    .fl-opts { grid-template-columns: 1fr; }
     .up { min-height: 0; }
 }
 @media (max-width: 380px) {
