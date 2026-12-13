@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.10';
+    const APP_VERSION = '2.11';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -201,8 +201,9 @@
             if (idx === null) return;
             Sound.buy(Math.max(0, idx), combo);
             if (idx >= 0 && balUi.chips[idx]) flash(balUi.chips[idx], 'bump');
-            else if (idx < 0 && kind !== 'cheap') balUi.chips.forEach((c) => flash(c, 'bump'));
-            if (canFloat(btn)) floatText(btn, kind === 'cheap' ? '値段が半分' : kind === 'gift' ? 'エネルギーが戻った' : `毎秒 ×${ratioText(totalRate().div(before))}`);
+            else if (idx < 0 && !['cheap', 'dbl', 'grow', 'gift'].includes(kind)) balUi.chips.forEach((c) => flash(c, 'bump'));
+            const ft = kind === 'dbl' ? `次は ${s.times} 回分` : kind === 'grow' ? '上げ幅アップ' : kind === 'cheap' ? '値段が半分' : kind === 'gift' ? 'エネルギーが戻った' : `毎秒 ×${ratioText(totalRate().div(before))}`;
+            if (canFloat(btn)) floatText(btn, ft);
             render(true);
         };
         balUi.offers.forEach((b, j) => b.addEventListener('click', () => doPick(j, b)));
@@ -214,18 +215,22 @@
             render(true);
         });
     }
+    // 上げる量は小数になることがあるので、そのときは小数 1 桁まで出す
+    function fmtStep(x) { const d = AM.toDec(x); return d.lt(100) && !d.eq(d.floor()) ? fmt(d, 1) : fmt(d); }
     function offerText(o) {
-        const st = AM.step(s), N = NUM_NAMES;
+        const st = AM.runStep(s), N = NUM_NAMES;
         switch (o.t) {
-            case 'add': return [`${N[o.i]} +${fmt(st)}`, `倍率 ${N[o.i]} を上げる`, o.i];
-            case 'add2': return [`${N[o.i]} +${fmt(st.mul(2))}`, `倍率 ${N[o.i]} を大きく上げる`, o.i];
-            case 'low': { const i = AM.smallest(s); return [`${N[i]} +${fmt(st.mul(2))}`, 'いちばん小さい倍率を大きく上げる', i]; }
-            case 'all': return [`全部 +${fmt(st)}`, '使える倍率を全部上げる', -1];
-            case 'two': return [`${N[o.i]} と ${N[o.j]} +${fmt(st)}`, `倍率 ${N[o.i]} と ${N[o.j]} を両方上げる`, o.i];
-            case 'luck': return [`どれか +${fmt(st.mul(3))}`, 'どの倍率が上がるかは、選ぶまで分からない', -1];
+            case 'add': return [`${N[o.i]} +${fmtStep(st)}`, `倍率 ${N[o.i]} を上げる`, o.i];
+            case 'add2': return [`${N[o.i]} +${fmtStep(st.mul(2))}`, `倍率 ${N[o.i]} を大きく上げる`, o.i];
+            case 'low': { const i = AM.smallest(s); return [`${N[i]} +${fmtStep(st.mul(2))}`, 'いちばん小さい倍率を大きく上げる', i]; }
+            case 'all': return [`全部 +${fmtStep(st)}`, '使える倍率を全部上げる', -1];
+            case 'two': return [`${N[o.i]} と ${N[o.j]} +${fmtStep(st)}`, `倍率 ${N[o.i]} と ${N[o.j]} を両方上げる`, o.i];
+            case 'luck': return [`どれか +${fmtStep(st.mul(3))}`, 'どの倍率が上がるかは、選ぶまで分からない', -1];
             case 'cheap': return ['値段が半分', `このあと ${AM.CHEAP_N} 回、レベルアップの値段が半分`, -1];
             case 'gift': return [`エネルギー +${fmt(AM.growCost(s).mul(2))}`, '払った値段の 2 倍のエネルギーが戻ってくる', -1];
-            case 'boost': return ['生産 2 倍', `このあと ${AM.BOOST_SEC} 秒、毎秒のエネルギーが 2 倍`, -1];
+            case 'dbl': return ['2 回分', '次に選ぶ候補が 2 回分効く。続けて選ぶと 4 回分、8 回分になる', -1];
+            case 'echo': { const [b, , i] = s.last ? offerText(s.last) : ['', '', -1]; return ['もう一度', `さっき選んだ「${b}」をもう一度`, i]; }
+            case 'grow': return ['上げ幅アップ', `星のかけらに換えるまで、上げる量が ${Math.round(AM.GROW_UP * 10)} 割増える`, -1];
             case 'open': return [`${N[s.open]} を追加`, `新しい倍率 ${N[s.open]} が加わり、掛ける数が 1 つ増える`, s.open];
         }
         return ['', '', -1];
@@ -924,7 +929,7 @@
             if (c.hidden !== hide) { c.hidden = hide; if (i > 0) balUi.seps[i - 1].hidden = hide; }
             if (!hide) setNum(c.querySelector('.fchip-v'), fmt(s.nums[i].v));
         }
-        const key = JSON.stringify(s.offers) + s.open + fmt(AM.step(s)) + AM.smallest(s);
+        const key = JSON.stringify(s.offers) + JSON.stringify(s.last) + s.open + fmt(AM.runStep(s)) + AM.smallest(s);
         if (key !== balUi.key) {
             balUi.key = key;
             balUi.offers.forEach((b, j) => {
@@ -948,7 +953,7 @@
         setNum($('grow-cost'), fmt(cost));
         const left = [];
         if (s.cheap > 0) left.push(`半分はあと ${s.cheap} 回`);
-        if (s.boost > 0) left.push(`2 倍はあと ${Math.ceil(s.boost)} 秒`);
+        if (s.times > 1) left.push(`次は ${s.times} 回分`);
         setText($('cheap-left'), left.length ? `、${left.join('、')}` : '');
     }
 
