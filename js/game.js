@@ -53,7 +53,17 @@
     const CARD_BASE = { 1: 1, 2: 3, 3: 5, 4: 8, 5: 11, 6: 15, 7: 19, 8: 23, 9: 27 };   // 1 枚目の値段（点）
     const CARD_RATE = 1.6;                     // 同じカードを持つほど値段が上がる
     const SLOT_START = 3, SLOT_MAX = 12;
-    const slotCost = (n) => D(2).mul(D(2.5).pow(n - SLOT_START));   // 枠を n から n+1 にする値段
+    // 段ごとの重さ: level が steps の所を越えるたびに、1 つ越えるごとに 1 回分ずつ重くなる。
+    // shift だけ後ろにずれる（下の段を何周したかで増える）。越えた分の合計を返す
+    function heavy(level, steps, shift) { let e = 0; for (const t of steps) e += Math.max(0, level - (t + shift)); return e; }
+    // 段 1: レベルアップの回数がこの所を越えると、値段がさらに重くなる。星のかけらに換えるたびに後ろにずれる
+    const HEAVY1 = { steps: [50, 65, 80, 95], shift: 15, rate: 1.06 };
+    // 段 3: 惑星の生産（桁）がこの所を越えると、越えた分の伸びが鈍る。石に換えるたびに後ろにずれる
+    const HEAVY3 = { steps: [20, 40, 60], shift: 20, rate: 0.25 };
+    // 段 4: この階より上は、建てる値段がさらに重くなる。石に換えた回数（every 回ごとに 1 階）で後ろにずれる
+    const HEAVY4 = { steps: [4, 6], every: 3, rate: 3 };
+    // 枠を n から n+1 にする値段。s を渡すと段 2 の重さも掛ける
+    const slotCost = (n) => D(2).mul(D(2.5).pow(n - SLOT_START));
     const OPS = ['+', '×'];
 
     // ---- 段 ----
@@ -123,6 +133,7 @@
         wd.t += dt;
         let l = 0;
         for (let i = 0; i < wd.open; i++) l += wd.nums[i].log10();
+        l -= HEAVY3.rate * heavy(l, HEAVY3.steps, HEAVY3.shift * s.layers[3].count);
         wd.n = wd.n.add(Decimal.pow(10, Math.min(MAX_LOG, l)).mul(dt));
         // 使える数を増やす
         while (wd.open < R.open && wd.n.gte(NUM_OPEN_COST[wd.open] || Infinity)) { wd.n = wd.n.sub(NUM_OPEN_COST[wd.open]); wd.open += 1; }
@@ -179,7 +190,8 @@
     // 階 i で今選んでいる働き
     function floorOpt(s, i) { const f = FLOORS[i]; return f.opts[Math.min(f.opts.length - 1, s.fpick[i] || 0)]; }
     function floorHas(s, id) { for (let i = 0; i < s.floors; i++) if (floorOpt(s, i).id === id) return true; return false; }
-    function floorCost(s) { return s.floors < FLOORS.length ? D(FLOORS[s.floors].cost) : null; }
+    function floorCostAt(s, i) { return D(FLOORS[i].cost).mul(D(HEAVY4.rate).pow(heavy(i, HEAVY4.steps, Math.floor(s.layers[3].count / HEAVY4.every)))).floor(); }
+    function floorCost(s) { return s.floors < FLOORS.length ? floorCostAt(s, s.floors) : null; }
     // 次の階を、働き k で建てる
     function buildFloor(s, k = 0) {
         const c = floorCost(s);
@@ -379,15 +391,11 @@
     const lv = (s, id) => s.up[id] || 0;
     function step(s) { return D(2).pow(lv(s, 'c_step')).mul(Decimal.pow(10, worldEffectLog(s, 'solo'))).mul(floorHas(s, 'f_step') ? 10 : 1); }
     function growRate(s) { return floorHas(s, 'f_base') ? 1.16 : GROW_RATE; }
-    // 段 1 の壁: この回のレベルアップが wallAt 回を超えると、1 回ごとに値段がさらに ×WALL_RATE になる。
-    // 壁は星のかけらに換えた回数だけ後ろにずれる
-    const WALL_AT = 60, WALL_STEP = 15, WALL_RATE = 1.15;
-    function wallAt(s) { return WALL_AT + WALL_STEP * s.layers[1].count; }
-    function wallMul(s) { return D(WALL_RATE).pow(Math.max(0, s.grown - wallAt(s))); }
-    function growCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)).mul(wallMul(s)).mul(s.cheap > 0 ? 0.5 : 1); }
+    function heavyMul1(s) { return D(HEAVY1.rate).pow(heavy(s.grown, HEAVY1.steps, HEAVY1.shift * s.layers[1].count)); }
+    function growCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)).mul(heavyMul1(s)).mul(s.cheap > 0 ? 0.5 : 1); }
     // この回で倍率を上げる 1 つ分の量
     function runStep(s) { return step(s).mul(1 + s.bonus); }
-    function rerollCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)).mul(wallMul(s)).mul(0.5); }
+    function rerollCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)).mul(heavyMul1(s)).mul(0.5); }
     function logNumProduct(s) {
         let l = 0;
         for (let i = 0; i < s.open; i++) l += s.nums[i].v.log10();
@@ -774,8 +782,8 @@
     return {
         Decimal, D, toDec, SAVE_VERSION, NUM_NAMES, NUM_COUNT, NUM_START, LAYERS, LAYER0, UPGRADES, UP,
         CARD_VALUES, SLOT_MAX, OPS, ACHIEVEMENTS, ACH_MULT, HIST_MAX, WORLD_RULES, WR, WORLD_MAX, FLOORS, FLOOR_MULT,
-        worldLog, worldEffectLog, worldSlots, worldStep, setWorldRule, makeWorld, floorHas, floorOpt, floorCost, buildFloor, canSwitchFloor, switchFloor, towerLog, growRate, gainMult, autoCalc,
-        makeDefault, fromSave, lv, step, growCost, rerollCost, openLimit, OFFER_KINDS, CHEAP_N, GROW_UP, WALL_RATE, WALL_STEP, wallAt, runStep, rollOffers, offerScore, bestOffer, pick, reroll, logNumProduct, evalExpr, exprValue, activeExpr, bestExpr,
+        worldLog, worldEffectLog, worldSlots, worldStep, setWorldRule, makeWorld, floorHas, floorOpt, floorCost, floorCostAt, buildFloor, canSwitchFloor, switchFloor, towerLog, growRate, gainMult, autoCalc,
+        makeDefault, fromSave, lv, step, growCost, rerollCost, openLimit, OFFER_KINDS, CHEAP_N, GROW_UP, HEAVY1, HEAVY3, HEAVY4, heavy, runStep, rollOffers, offerScore, bestOffer, pick, reroll, logNumProduct, evalExpr, exprValue, activeExpr, bestExpr,
         logMult, logProduction, production, growRatio, logN, smallest, autoGrow,
         cardCost, buyCard, slotCost, buySlot, handCount, placeCard, removeCard, toggleOp, clearExpr,
         pendingGain, nextGainLog, canPrestige, prestige, tick, runAutos, catchUp,
