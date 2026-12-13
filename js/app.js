@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.13';
+    const APP_VERSION = '2.14';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -173,7 +173,6 @@
 
     // ---- 画面を組み立てる ----
     // 倍率: 倍率の並びと、レベルアップの候補
-    const WALL_SHOW_MAX = 300;
     const TAG_TEXT = ['よく出る', 'ときどき', 'めずらしい'];
     let balUi = null;
     function buildNums() {
@@ -185,7 +184,6 @@
         list.innerHTML = `
           <div class="fchips">${chips}<span class="fchip-total"><span class="eq">=</span><span class="num" id="total-prod"></span></span></div>
           <div class="offer-head"><h3>レベルアップ</h3><span class="offer-cost">値段 <b class="num" id="grow-cost"></b><span id="cheap-left"></span></span></div>
-          <div class="wall" id="wall">${icon('lock')}<span id="wall-text"></span></div>
           <div class="offers" id="offers">${'<button type="button" class="offer"><span class="o-big"></span><span class="o-sub"></span><span class="o-tag"></span></button>'.repeat(3)}</div>
           <div class="offer-btns">
             <button type="button" class="btn" id="reroll"><span>引き直す</span><small class="num" id="reroll-cost"></small></button>
@@ -341,7 +339,7 @@
             <div class="lh-autos" id="split-autos"></div>
           </div>
           <div class="card card-slim">
-            <details class="more"><summary><h2>惑星</h2><span>しくみ</span>${icon('down')}</summary><p class="hint">惑星は、それぞれの環境の中でエネルギーを自動で育てます。惑星のエネルギーが大きいほど、環境ごとの効き目が強くなります。同じ環境の惑星が 2 つあると、大きいほうだけが効きます。環境を変えると、その惑星は最初からになります。</p></details>
+            <details class="more"><summary><h2>惑星</h2><span>しくみ</span>${icon('down')}</summary><p class="hint">惑星は、それぞれの環境の中でエネルギーを自動で育てます。惑星のエネルギーが大きいほど、環境ごとの効き目が強くなります。同じ環境の惑星が 2 つあると、大きいほうだけが効きます。環境を変えると、その惑星は最初からになります。惑星のエネルギーは、大きくなるほど伸びが鈍くなります。石に換えるほど、鈍くなり始める所が先にずれます。</p></details>
           </div>
           <div class="worlds" id="worlds"></div>
           <div class="shop-head"><h2>惑星の核のショップ</h2></div>
@@ -447,7 +445,7 @@
             </dl>
           </div>
           <div class="card">
-            <details class="more"><summary><h2>塔</h2><span>しくみ</span>${icon('down')}</summary><p class="hint">石で、下の階から順に建てます。建てた階は石に換えても残ります。階 1 つごとに毎秒の生産が ×${fmt(AM.FLOOR_MULT)} になり、それぞれの階の働きも加わります。階ごとに 2 つの働きから 1 つを選びます。選んだ働きは、次に石に換えたあと 1 回だけ選び直せます。</p></details>
+            <details class="more"><summary><h2>塔</h2><span>しくみ</span>${icon('down')}</summary><p class="hint">石で、下の階から順に建てます。建てた階は石に換えても残ります。階 1 つごとに毎秒の生産が ×${fmt(AM.FLOOR_MULT)} になり、それぞれの階の働きも加わります。階ごとに 2 つの働きから 1 つを選びます。選んだ働きは、次に石に換えたあと 1 回だけ選び直せます。上の階ほど値段が高く、石に換えた回数が増えると安くなります。</p></details>
             <div class="floors" id="floors"></div>
           </div>`;
         $('tower-go').addEventListener('click', () => doPrestige(3));
@@ -513,12 +511,12 @@
                 const dup = AM.FLOORS.some((g, j) => j !== i && j < s.floors && AM.floorOpt(s, j).id === id);
                 b.classList.toggle('on', on);
                 b.classList.toggle('off', built && !on);
-                setDis(b, next ? st.amt.lt(f.cost) : !(built && !on && sw));
+                setDis(b, next ? st.amt.lt(AM.floorCostAt(s, i)) : !(built && !on && sw));
                 setText(b.querySelector('.fl-act'), next ? (f.opts.length > 1 ? 'これで建てる' : '建てる')
                     : on ? (dup ? 'ほかの階でも選んでいる' : '効いている')
                     : built ? (sw ? (dup ? 'こちらに変える。ほかの階で選んでいる' : 'こちらに変える') : '石に換えると選び直せる') : '');
             });
-            setText(r.state, built ? '建てた' : `${fmtSmall(f.cost)} 石`);
+            setText(r.state, built ? '建てた' : `${fmtSmall(AM.floorCostAt(s, i))} 石`);
         });
     }
 
@@ -977,16 +975,6 @@
         if (s.cheap > 0) left.push(`半分はあと ${s.cheap} 回`);
         if (s.times > 1) left.push(`次は ${s.times} 回分`);
         setText($('cheap-left'), left.length ? `、${left.join('、')}` : '');
-        // 段 1 の壁: 遠くなりすぎたら出さない
-        const wa = AM.wallAt(s), wallEl = $('wall');
-        const showWall = wa <= WALL_SHOW_MAX;
-        if (wallEl.hidden === showWall) wallEl.hidden = !showWall;
-        if (showWall) {
-            const rest = wa - s.grown, back = `星のかけらに換えるたびに、壁は ${AM.WALL_STEP} 回後ろにずれる`;
-            wallEl.classList.toggle('over', rest < 0);
-            setText($('wall-text'), rest > 0 ? `壁まであと ${rest} 回。壁を越えると、1 回ごとに値段がさらに ×${AM.WALL_RATE} になる。${back}`
-                : `壁を越えた。1 回ごとに値段がさらに ×${AM.WALL_RATE} になっている。${back}`);
-        }
     }
 
     function renderCalc() {
