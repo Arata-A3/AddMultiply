@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.8';
+    const APP_VERSION = '2.9';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -172,72 +172,59 @@
 
 
     // ---- 画面を組み立てる ----
-    // 均衡: 掛ける数の行
-    const numRows = [];
+    // 倍率: 倍率の並びと、レベルアップの候補
+    const TAG_TEXT = ['よく出る', 'ときどき', 'めずらしい'];
+    let balUi = null;
     function buildNums() {
         const list = $('num-list');
-        list.innerHTML = '';
+        let chips = '';
         for (let i = 0; i < NUM_COUNT; i++) {
-            if (i > 0) {
-                const x = document.createElement('div');
-                x.className = 'times-sep';
-                x.dataset.i = i;
-                x.innerHTML = icon('times');
-                list.appendChild(x);
-            }
-            const row = document.createElement('div');
-            row.className = 'factor';
-            row.style.setProperty('--fc', `var(--f${i})`);
-            row.innerHTML = `
-              <div class="f-badge">${NUM_NAMES[i]}</div>
-              <div class="f-main">
-                <div class="f-val num"></div>
-                <div class="f-grow"><span class="f-mul num"></span></div>
-              </div>
-              <div class="f-lv"><small>レベル</small><span class="num"></span></div>
-              <div class="f-buy">
-                <button type="button" class="btn buy1"><span class="b-top">レベルアップ</span><span class="b-cost num"></span></button>
-                <button type="button" class="btn buymax" aria-label="買えるだけレベルアップ">${icon('max')}</button>
-              </div>
-              <div class="f-lock">${icon('lock')}<span></span><button type="button" class="btn btn-small f-open"></button></div>`;
-            const b1 = row.querySelector('.buy1'), bm = row.querySelector('.buymax');
-            holdable(b1, (combo) => {
-                const before = totalRate();
-                if (!AM.grow(s, i)) return;
-                Sound.buy(i, combo);
-                flash(row, 'bump');
-                if (!b1._fb) b1._fb = before;
-                if (canFloat(b1)) { floatText(b1, `毎秒 ×${ratioText(totalRate().div(b1._fb))}`); b1._fb = null; }
-                render(true);
-            });
-            bm.addEventListener('click', () => {
-                const before = totalRate();
-                const n = AM.growMax(s, i);
-                if (!n) return;
-                Sound.buyMax(i);
-                flash(row, 'bump');
-                if (canFloat(bm)) floatText(bm, `毎秒 ×${ratioText(totalRate().div(before))}`);
-                render(true);
-            });
-            const ob = row.querySelector('.f-open');
-            ob.addEventListener('click', () => {
-                if (!AM.openNext(s)) return;
-                Sound.up(0);
-                flash(row, 'bump');
-                render(true);
-            });
-            list.appendChild(row);
-            numRows.push({
-                row, sep: list.querySelector(`.times-sep[data-i="${i}"]`),
-                val: row.querySelector('.f-val'), mul: row.querySelector('.f-mul'),
-                lv: row.querySelector('.f-lv .num'), cost: row.querySelector('.b-cost'),
-                b1, bm, lock: row.querySelector('.f-lock span'), ob,
-            });
+            chips += `<span class="fchip-x" data-i="${i}">${icon('times')}</span><span class="fchip" data-i="${i}" style="--fc: var(--f${i})"><span class="fchip-b">${NUM_NAMES[i]}</span><span class="fchip-v num"></span></span>`;
         }
-        const total = document.createElement('div');
-        total.className = 'factor-total';
-        total.innerHTML = '<span class="eq">=</span><span>合計の倍率</span><span class="num" id="total-prod"></span>';
-        list.appendChild(total);
+        list.innerHTML = `
+          <div class="fchips">${chips}<span class="fchip-total"><span class="eq">=</span><span class="num" id="total-prod"></span></span></div>
+          <div class="offer-head"><h3>レベルアップ</h3><span class="offer-cost">値段 <b class="num" id="grow-cost"></b><span id="cheap-left"></span></span></div>
+          <div class="offers" id="offers">${'<button type="button" class="offer"><span class="o-big"></span><span class="o-sub"></span><span class="o-tag"></span></button>'.repeat(3)}</div>
+          <div class="offer-btns">
+            <button type="button" class="btn" id="reroll"><span>引き直す</span><small class="num" id="reroll-cost"></small></button>
+            <button type="button" class="btn" id="pick-best"><span>おまかせで選ぶ</span><small>押し続けると続けて選ぶ</small></button>
+          </div>`;
+        list.querySelectorAll('.fchip-x[data-i="0"]').forEach((x) => x.remove());
+        balUi = {
+            chips: [...list.querySelectorAll('.fchip')], seps: [...list.querySelectorAll('.fchip-x')],
+            offers: [...list.querySelectorAll('.offer')], reroll: $('reroll'), best: $('pick-best'), key: '',
+        };
+        const doPick = (j, btn, combo = 0) => {
+            const before = totalRate();
+            const kind = s.offers[j] && s.offers[j].t;
+            const idx = AM.pick(s, j);
+            if (idx === null) return;
+            Sound.buy(Math.max(0, idx), combo);
+            if (idx >= 0 && balUi.chips[idx]) flash(balUi.chips[idx], 'bump');
+            else if (idx < 0 && kind !== 'cheap') balUi.chips.forEach((c) => flash(c, 'bump'));
+            if (canFloat(btn)) floatText(btn, kind === 'cheap' ? '値段が半分' : `毎秒 ×${ratioText(totalRate().div(before))}`);
+            render(true);
+        };
+        balUi.offers.forEach((b, j) => b.addEventListener('click', () => doPick(j, b)));
+        holdable(balUi.best, (combo) => doPick(AM.bestOffer(s), balUi.best, combo));
+        balUi.reroll.addEventListener('click', () => {
+            if (!AM.reroll(s)) return;
+            Sound.up(0);
+            balUi.offers.forEach((b) => flash(b, 'bump'));
+            render(true);
+        });
+    }
+    function offerText(o) {
+        const st = AM.step(s), N = NUM_NAMES;
+        switch (o.t) {
+            case 'add': return [`${N[o.i]} +${fmt(st)}`, `倍率 ${N[o.i]} を上げる`, o.i];
+            case 'add2': return [`${N[o.i]} +${fmt(st.mul(2))}`, `倍率 ${N[o.i]} を大きく上げる`, o.i];
+            case 'low': { const i = AM.smallest(s); return [`${N[i]} +${fmt(st.mul(2))}`, 'いちばん小さい倍率を大きく上げる', i]; }
+            case 'all': return [`全部 +${fmt(st)}`, '使える倍率を全部上げる', -1];
+            case 'cheap': return ['値段が半分', 'このあと 3 回、レベルアップの値段が半分', -1];
+            case 'open': return [`${N[s.open]} を使う`, `倍率 ${N[s.open]} が使えるようになる`, s.open];
+        }
+        return ['', '', -1];
     }
 
     // 演算
@@ -749,11 +736,10 @@
         const ln = AM.logN(s), L = LAYERS[1];
         if (s.layers[1].count === 0) {
             if (AM.canPrestige(s, 1)) return { text: `${goTry(1)}。エネルギーと倍率が最初に戻る代わりに、星のかけらが手に入ります`, prog: 1 };
-            if (s.grown === 0 && s.n.gte(AM.growCost(s))) return { text: '「レベルアップ」を押して、倍率を大きくしよう。倍率を全部掛けた分だけ、エネルギーが毎秒増えます', prog: 1, tab: 'bal' };
-            const oc = AM.openCost(s);
-            if (oc && s.n.gte(oc)) return { text: `倍率 ${NUM_NAMES[s.open]} を使えるようにしよう。倍率が 1 つ増えます`, prog: 1, tab: 'bal' };
-            if (uneven() && !AM.lv(s, 'c_auto')) return { text: 'レベルアップの値段はどの倍率も同じです。いちばん小さい倍率を上げると、合計の倍率が大きく伸びます', prog: Math.max(0, ln) / L.req, tab: 'bal' };
-            if (oc && s.open < 4) return { text: `エネルギーが ${fmt(oc)} になったら、倍率 ${NUM_NAMES[s.open]} を使えます${eta(oc.log10())}`, prog: Math.max(0, ln) / oc.log10() };
+            if (s.grown === 0 && s.n.gte(AM.growCost(s))) return { text: 'レベルアップの候補から 1 つ選ぼう。倍率を全部掛けた分だけ、エネルギーが毎秒増えます', prog: 1, tab: 'bal' };
+            if (s.open < 6 && s.offers.some((o) => o.t === 'open')) return { text: `候補の「${NUM_NAMES[s.open]} を使う」を選ぶと、倍率が 1 つ増えて大きく伸びます`, prog: 1, tab: 'bal' };
+            if (uneven() && !AM.lv(s, 'c_auto')) return { text: 'どの候補も値段は同じです。いちばん小さい倍率を上げる候補を選ぶと、合計の倍率が大きく伸びます', prog: Math.max(0, ln) / L.req, tab: 'bal' };
+            if (s.open < 3) return { text: 'レベルアップを続けると、候補に「C を使う」が出てきます。倍率が 1 つ増えます', prog: Math.max(0, ln) / L.req };
             return { text: `エネルギーが ${fmtLog(L.req)} になると、星のかけらに換えられます${eta(L.req)}`, prog: Math.max(0, ln) / L.req };
         }
         // 演算に進んだあと
@@ -926,46 +912,37 @@
     $('formula').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleFormula(); } });
     narrowMq.addEventListener('change', () => render(true));
 
-    function ratioPlain(r) {
-        const v = r.toNumber();
-        return v < 1.1 ? v.toFixed(3) : v < 10 ? v.toFixed(2) : v.toFixed(1);
-    }
     function renderNums() {
         const cost = AM.growCost(s);
         const can = s.n.gte(cost);
-        const oc = AM.openCost(s);
         for (let i = 0; i < NUM_COUNT; i++) {
-            const r = numRows[i];
-            const avail = i < s.open;
-            const next = i === s.open;
-            r.row.classList.toggle('locked', !avail);
-            if (r.sep) r.sep.classList.toggle('locked', !avail);
-            // 使えない数は、次の 1 つだけ出す
-            const hide = !avail && !next;
-            if (r.row.hidden !== hide) { r.row.hidden = hide; if (r.sep) r.sep.hidden = hide; }
-            if (!avail) {
-                if (!next) continue;
-                if (oc) {
-                    setText(r.lock, `エネルギー ${fmt(oc)} で使えるようになります`);
-                    r.ob.hidden = false;
-                    setText(r.ob, '使う');
-                    setDis(r.ob, s.n.lt(oc));
-                } else {
-                    setText(r.lock, '星のかけらのショップの「倍率を増やす」で使えるようになります');
-                    r.ob.hidden = true;
-                }
-                continue;
-            }
-            const x = s.nums[i];
-            setText(r.val, fmt(x.v));
-            setNum(r.mul, `レベルアップで +${fmt(AM.step(s))}、合計の倍率が ×${ratioPlain(AM.growRatio(s, i))}`);
-            setNum(r.lv, `${x.b}`);
-            setNum(r.cost, fmt(cost));
-            setDis(r.b1, !can);
-            setDis(r.bm, !can);
+            const c = balUi.chips[i], hide = i >= s.open;
+            if (c.hidden !== hide) { c.hidden = hide; if (i > 0) balUi.seps[i - 1].hidden = hide; }
+            if (!hide) setNum(c.querySelector('.fchip-v'), fmt(s.nums[i].v));
         }
+        const key = JSON.stringify(s.offers) + s.open + fmt(AM.step(s)) + AM.smallest(s);
+        if (key !== balUi.key) {
+            balUi.key = key;
+            balUi.offers.forEach((b, j) => {
+                const o = s.offers[j];
+                b.hidden = !o;
+                if (!o) return;
+                const [big, sub, i] = offerText(o), tag = AM.OFFER_KINDS[o.t].tag;
+                setText(b.querySelector('.o-big'), big);
+                setText(b.querySelector('.o-sub'), sub);
+                setText(b.querySelector('.o-tag'), TAG_TEXT[tag]);
+                b.dataset.tag = tag;
+                b.style.setProperty('--fc', i >= 0 ? `var(--f${i})` : 'var(--accent)');
+            });
+        }
+        balUi.offers.forEach((b) => setDis(b, !can));
+        setDis(balUi.best, !can);
+        const rc = AM.rerollCost(s);
+        setNum($('reroll-cost'), `値段 ${fmt(rc)}`);
+        setDis(balUi.reroll, s.n.lt(rc));
         setNum($('total-prod'), fmt(D(10).pow(AM.logNumProduct(s)).round()));
-        setText($('grow-cost'), fmt(cost));
+        setNum($('grow-cost'), fmt(cost));
+        setText($('cheap-left'), s.cheap > 0 ? `、半分はあと ${s.cheap} 回` : '');
     }
 
     function renderCalc() {

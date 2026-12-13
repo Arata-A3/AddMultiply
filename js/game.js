@@ -25,8 +25,20 @@
     const NUM_NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
     const NUM_COUNT = 8;
     const NUM_START = 2;                       // はじめから使える数
-    const NUM_OPEN_COST = [0, 0, 100, 3e3, 1e5, 5e6];   // C〜F を使えるようにする値段（数で払う）
-    const GROW_BASE = 5, GROW_RATE = 1.18;     // 育てる値段 = GROW_BASE × GROW_RATE^(この回に育てた回数)
+    const NUM_OPEN_COST = [0, 0, 100, 3e3, 1e5, 5e6];   // 惑星の中で C〜F を使えるようにする値段
+    const GROW_BASE = 5, GROW_RATE = 1.22;     // レベルアップの値段 = GROW_BASE × GROW_RATE^(この回のレベルアップの回数)
+    // レベルアップの候補。w: 出やすさ。tag: 0 よく出る、1 ときどき、2 めずらしい
+    const OFFER_KINDS = {
+        add: { w: 48, tag: 0 },     // 1 つを +1
+        add2: { w: 12, tag: 1 },    // 1 つを +2
+        low: { w: 8, tag: 1 },      // いちばん小さい倍率を +2
+        cheap: { w: 8, tag: 1 },    // このあと 3 回、値段が半分
+        open: { w: 6, tag: 1 },     // 倍率を 1 つ増やす（C〜F）
+        all: { w: 2, tag: 2 },      // 全部を +1
+    };
+    const OFFER_N = 3, CHEAP_N = 3;
+    const OPEN_AT = [0, 0, 18, 40, 62, 88];   // C〜F が候補に出始めるレベルアップの回数
+    const OPEN_PITY = 6;                      // 出始めてからこの回数たっても出ていなければ、必ず出す
     const START_N = 5;                         // 最初に持っている数
 
     // ---- 演算: カード ----
@@ -129,7 +141,7 @@
         { id: 'f_auto', name: '自動で惑星の核に換える', cost: 10, desc: '手に入る惑星の核が今持っている数を超えたとき、または手に入る量がしばらく増えなくなったとき、自動で惑星の核に換える' },
         { id: 'f_mem', name: '核のショップを残す', cost: 30, desc: '石に換えても、惑星の核のショップで買ったものが残る' },
         { id: 'f_world', name: '惑星が 1000 倍育つ', cost: 50, desc: '惑星の中で育つ量が ×1000 になる' },
-        { id: 'f_base', name: '値上がりがゆるくなる', cost: 300, desc: 'レベルアップの値段の上がり方が、1 回ごとに ×1.18 から ×1.12 になる' },
+        { id: 'f_base', name: '値上がりがゆるくなる', cost: 300, desc: 'レベルアップの値段の上がり方が、1 回ごとに ×1.22 から ×1.15 になる' },
         { id: 'f_light', name: '石の数で生産が増える', cost: 1000, desc: '毎秒の生産が、持っている石の数の 10 乗倍になる' },
         { id: 'f_top', name: 'てっぺん', cost: 20000, desc: '塔のいちばん上。毎秒の生産が 1e100 倍になる' },
     ];
@@ -195,14 +207,16 @@
 
     // ---- 状態 ----
     function makeDefault() {
-        return {
+        const s = {
             saveVersion: SAVE_VERSION,
             appVersion: '',
             n: D(START_N),
             runTime: 0,          // この回（演算に進んでから）の経過秒
             nums: Array.from({ length: NUM_COUNT }, () => ({ v: D(1), b: 0 })),   // v: 値、b: この回に育てた回数
             open: NUM_START,     // 使える掛ける数の個数
-            grown: 0,            // この回に育てた回数の合計（値段が決まる）
+            grown: 0,            // この回のレベルアップの回数（値段が決まる）
+            offers: [],          // レベルアップの候補
+            cheap: 0,            // 値段が半分になる残りの回数
             layers: [null, ...LAYERS.slice(1).map(() => ({ amt: D(0), total: D(0), count: 0, time: 0 }))],
             up: Object.fromEntries(UPGRADES.map((u) => [u.id, 0])),
             cards: { 1: 2 },     // 持っているカード（値: 枚数）
@@ -222,6 +236,8 @@
             ach: {},
             hist: { iv: HIST_IV, pts: [], ev: [] },   // 数の記録（グラフ用）
         };
+        rollOffers(s);
+        return s;
     }
 
     // セーブの形から戻す（足りない項目は初期値）
@@ -251,6 +267,9 @@
         });
         s.open = Math.min(NUM_COUNT, Math.max(NUM_START, Math.floor(num(p.open, NUM_START))));
         s.grown = Math.max(0, Math.floor(num(p.grown)));
+        s.cheap = Math.min(CHEAP_N, Math.max(0, Math.floor(num(p.cheap))));
+        s.offers = Array.isArray(p.offers) ? p.offers.slice(0, OFFER_N).map((o) => (o && typeof o === 'object' ? { t: o.t, ...(o.i !== undefined ? { i: Math.floor(num(o.i, -1)) } : {}) } : null)) : [];
+        if (s.offers.length !== OFFER_N || !s.offers.every((o) => offerValid(s, o))) rollOffers(s);
         if (Array.isArray(p.layers)) for (let k = 1; k < LAYERS.length; k++) {
             const l = p.layers[k];
             if (!l) continue;
@@ -302,13 +321,9 @@
     // ---- 計算 ----
     const lv = (s, id) => s.up[id] || 0;
     function step(s) { return D(2).pow(lv(s, 'c_step')).mul(Decimal.pow(10, worldEffectLog(s, 'solo'))); }
-    function growRate(s) { return floorHas(s, 'f_base') ? 1.12 : GROW_RATE; }
-    function growCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)); }
-    // 使える数をもう 1 つ増やす値段（ない、または点の強化で開くときは null）
-    function openCost(s) {
-        if (s.open >= 6) return null;
-        return D(NUM_OPEN_COST[s.open]);
-    }
+    function growRate(s) { return floorHas(s, 'f_base') ? 1.15 : GROW_RATE; }
+    function growCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)).mul(s.cheap > 0 ? 0.5 : 1); }
+    function rerollCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)).mul(0.5); }
     function logNumProduct(s) {
         let l = 0;
         for (let i = 0; i < s.open; i++) l += s.nums[i].v.log10();
@@ -332,53 +347,89 @@
     function growRatio(s, i) { const v = s.nums[i].v; return v.add(step(s)).div(v); }
     function logN(s) { return s.n.gt(0) ? s.n.log10() : -Infinity; }
 
-    // ---- 育てる ----
-    function grow(s, i) {
-        if (i >= s.open) return false;
-        const c = growCost(s);
-        if (s.n.lt(c)) return false;
-        s.n = s.n.sub(c);
-        s.nums[i].v = s.nums[i].v.add(step(s));
-        s.nums[i].b += 1;
-        s.grown += 1;
-        return true;
-    }
-    // 同じ数を買えるだけ育てる。値段は等比なので計算で出す。育てた回数を返す。
-    function growMax(s, i) {
-        if (i >= s.open) return 0;
-        const c = growCost(s), g = growRate(s);
-        if (s.n.lt(c)) return 0;
-        let k = Math.floor(s.n.mul(g - 1).div(c).add(1).log10() / Math.log10(g));
-        if (!(k >= 1)) return grow(s, i) ? 1 : 0;
-        let total = c.mul(D(g).pow(k).sub(1)).div(g - 1);
-        if (total.gt(s.n)) { k -= 1; if (k < 1) return 0; total = c.mul(D(g).pow(k).sub(1)).div(g - 1); }
-        s.n = s.n.sub(total).max(0);
-        s.nums[i].v = s.nums[i].v.add(step(s).mul(k));
-        s.nums[i].b += k;
-        s.grown += k;
-        return k;
-    }
-    function openNext(s) {
-        const c = openCost(s);
-        if (!c || s.n.lt(c)) return false;
-        s.n = s.n.sub(c);
-        s.open += 1;
-        return true;
-    }
+    // ---- レベルアップ: 3 つの候補から 1 つ選ぶ ----
     function smallest(s) {
         let m = 0;
         for (let i = 1; i < s.open; i++) if (s.nums[i].v.lt(s.nums[m].v)) m = i;
         return m;
     }
-    // 自動: いちばん小さい数から育てる。使える数も増やす
+    function openReady(s) { return s.open < 6 && s.grown >= OPEN_AT[s.open]; }
+    function rollOffers(s) {
+        const kinds = Object.keys(OFFER_KINDS).filter((t) => !(t === 'open' && !openReady(s)) && !(t === 'cheap' && s.cheap > 0));
+        const total = kinds.reduce((a, t) => a + OFFER_KINDS[t].w, 0);
+        const out = [];
+        for (let guard = 0; out.length < OFFER_N && guard < 60; guard++) {
+            let r = Math.random() * total, t = kinds[0];
+            for (const k of kinds) { r -= OFFER_KINDS[k].w; if (r < 0) { t = k; break; } }
+            const o = { t };
+            if (t === 'add' || t === 'add2') o.i = Math.floor(Math.random() * s.open);
+            // 同じ候補は並べない（1 つの倍率への +1 と +2 は別の候補）
+            if (guard < 40 && out.some((x) => x.t === o.t && x.i === o.i)) continue;
+            out.push(o);
+        }
+        if (openReady(s) && s.grown >= OPEN_AT[s.open] + OPEN_PITY && !out.some((o) => o.t === 'open')) out[OFFER_N - 1] = { t: 'open' };
+        s.offers = out;
+    }
+    function offerValid(s, o) {
+        if (!o || !OFFER_KINDS[o.t]) return false;
+        if (o.t === 'add' || o.t === 'add2') return Number.isInteger(o.i) && o.i >= 0 && o.i < s.open;
+        if (o.t === 'open') return s.open < 6;
+        return true;
+    }
+    // 候補を選んだら、合計の倍率が何倍になるか（log10）。自動とおまかせで使う
+    function offerScore(s, o) {
+        const st = step(s), lg = (v, add) => v.add(add).div(v).log10();
+        switch (o.t) {
+            case 'add': return lg(s.nums[o.i].v, st);
+            case 'add2': return lg(s.nums[o.i].v, st.mul(2));
+            case 'low': return lg(s.nums[smallest(s)].v, st.mul(2));
+            case 'all': { let l = 0; for (let i = 0; i < s.open; i++) l += lg(s.nums[i].v, st); return l; }
+            case 'cheap': return 0.9 * lg(s.nums[smallest(s)].v, st);
+            case 'open': return Infinity;
+        }
+        return 0;
+    }
+    function bestOffer(s) {
+        let b = 0;
+        for (let j = 1; j < s.offers.length; j++) if (offerScore(s, s.offers[j]) > offerScore(s, s.offers[b])) b = j;
+        return b;
+    }
+    // 選んだ候補で上がった倍率の番号（全部なら -1）を返す。買えなければ null
+    function pick(s, j) {
+        const o = s.offers[j];
+        if (!o) return null;
+        const c = growCost(s);
+        if (s.n.lt(c)) return null;
+        s.n = s.n.sub(c);
+        if (s.cheap > 0) s.cheap -= 1;
+        s.grown += 1;
+        const st = step(s);
+        let idx = -1;
+        const up = (i, k) => { s.nums[i].v = s.nums[i].v.add(st.mul(k)); s.nums[i].b += 1; };
+        switch (o.t) {
+            case 'add': up(o.i, 1); idx = o.i; break;
+            case 'add2': up(o.i, 2); idx = o.i; break;
+            case 'low': idx = smallest(s); up(idx, 2); break;
+            case 'all': for (let i = 0; i < s.open; i++) up(i, 1); break;
+            case 'cheap': s.cheap = CHEAP_N; break;
+            case 'open': idx = s.open; s.open += 1; openNextFree(s); break;
+        }
+        rollOffers(s);
+        return idx;
+    }
+    function reroll(s) {
+        const c = rerollCost(s);
+        if (s.n.lt(c)) return false;
+        s.n = s.n.sub(c);
+        rollOffers(s);
+        return true;
+    }
+    // 自動: いちばん得な候補を選び続ける
     function autoGrow(s) {
-        let guard = 0;
-        while (openNext(s) && guard++ < 10);
         // 値段が等比で上がるので、回数はそう多くならない
-        for (let n = 0; n < 400 && grow(s, smallest(s)); n++);
+        for (let n = 0; n < 400 && pick(s, bestOffer(s)) !== null; n++);
     }
 
-    // ---- カードと式 ----
     function cardCost(s, v) { return D(CARD_BASE[v]).mul(D(CARD_RATE).pow(s.cards[v] || 0)).floor(); }
     function buyCard(s, v) {
         if (!CARD_BASE[v] || s.seen < 1) return false;
@@ -498,7 +549,9 @@
         s.runTime = 0;
         s.nums.forEach((x) => { x.v = D(1); x.b = 0; });
         s.grown = 0;
+        s.cheap = 0;
         s.open = NUM_START;   // G・H は C〜F を開けたあとに続けて開く
+        rollOffers(s);
     }
     // G・H は「掛ける数を増やす」の強化で、F の次に続けて開く
     function openLimit(s) { return 6 + lv(s, 'c_more'); }
@@ -627,8 +680,8 @@
         Decimal, D, toDec, SAVE_VERSION, NUM_NAMES, NUM_COUNT, NUM_START, LAYERS, LAYER0, UPGRADES, UP,
         CARD_VALUES, SLOT_MAX, OPS, ACHIEVEMENTS, ACH_MULT, HIST_MAX, WORLD_RULES, WR, WORLD_MAX, FLOORS, FLOOR_MULT,
         worldLog, worldEffectLog, worldSlots, worldStep, setWorldRule, makeWorld, floorHas, floorCost, buildFloor, towerLog, growRate, gainMult, autoCalc,
-        makeDefault, fromSave, lv, step, growCost, openCost, openLimit, logNumProduct, evalExpr, exprValue, activeExpr, bestExpr,
-        logMult, logProduction, production, growRatio, logN, grow, growMax, openNext, smallest, autoGrow,
+        makeDefault, fromSave, lv, step, growCost, rerollCost, openLimit, OFFER_KINDS, rollOffers, offerScore, bestOffer, pick, reroll, logNumProduct, evalExpr, exprValue, activeExpr, bestExpr,
+        logMult, logProduction, production, growRatio, logN, smallest, autoGrow,
         cardCost, buyCard, slotCost, buySlot, handCount, placeCard, removeCard, toggleOp, clearExpr,
         pendingGain, nextGainLog, canPrestige, prestige, tick, runAutos, catchUp,
         upCost, upMaxed, canBuyUp, buyUp, achCount, achLog, checkAch, headStart,

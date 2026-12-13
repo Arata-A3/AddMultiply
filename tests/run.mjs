@@ -106,36 +106,45 @@ check('説明を閉じられる', !(await ev(`document.getElementById('dlg-layer
 check('案内が演算に進むのを勧める', /星のかけらに換え/.test(await ev(`document.getElementById('guide-text').textContent`)));
 await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.render(true)`);
 
-// 2. 均衡: 掛ける数を育てる
-console.log('均衡');
-await ev(`__am.s.n = AM.D(1000); __am.render(true)`);
-const b0 = await ev(`__am.s.nums[1].b`);
-await click('#num-list .factor:nth-of-type(3) .buy1');
-check('B を押して育てられる', (await ev(`__am.s.nums[1].b`)) === b0 + 1 && (await ev(`__am.s.nums[1].v.toNumber()`)) === 2);
+// 2. 倍率: レベルアップの候補を選ぶ
+console.log('倍率');
+await ev(`__am.s.n = AM.D(1000); __am.s.offers = [{ t: 'add', i: 1 }, { t: 'cheap' }, { t: 'all' }]; __am.render(true)`);
+check('候補が 3 つ出る', (await ev(`[...document.querySelectorAll('#offers .offer')].filter(e => !e.hidden).length`)) === 3);
+check('候補に中身と出やすさが出る', /B \+1/.test(await ev(`document.querySelector('#offers .offer').textContent`)) && /よく出る/.test(await ev(`document.querySelector('#offers .offer').textContent`)));
+check('候補に効き目の数字は出ない', !/×/.test(await ev(`document.getElementById('offers').textContent`)));
+await click('#offers .offer:nth-child(1)');
+check('候補を選ぶと B が上がる', (await ev(`__am.s.nums[1].v.toNumber()`)) === 2 && (await ev(`__am.s.grown`)) === 1);
+check('選ぶと新しい候補が出る', (await ev(`__am.s.offers.length`)) === 3);
 await sleep(150);
 await shot('390x844-float');
-check('育てると伸びた分が浮かぶ', /毎秒 ×/.test(await ev(`[...document.querySelectorAll('.float')].map(e => e.textContent).join(' ')`)));
-check('育てる値段はどの数も同じで、育てるたびに上がる', await ev(`(() => { const s = AM.makeDefault(); s.n = AM.D(1e6); const c0 = AM.growCost(s); AM.grow(s, 0); const c1 = AM.growCost(s); AM.grow(s, 1); return c1.gt(c0) && AM.growCost(s).gt(c1); })()`));
-check('買えるだけ育てるは 1 回ずつと同じ結果', await ev(`(() => { const a = AM.makeDefault(), b = AM.makeDefault(); a.n = AM.D(1e7); b.n = AM.D(1e7); const k = AM.growMax(a, 0); let m = 0; while (AM.grow(b, 0)) m++; return k === m && a.nums[0].v.eq(b.nums[0].v) && Math.abs(a.n.toNumber() - b.n.toNumber()) < 1e-3 * 1e7; })()`));
-check('小さい数を育てるほうが伸びが大きいと出る', await ev(`(() => { const s = AM.makeDefault(); s.nums[0].v = AM.D(5); return AM.growRatio(s, 1).gt(AM.growRatio(s, 0)); })()`));
-// 押し続けると続けて買える。離したあとの click で余分に買わない
+check('選ぶと伸びた分が浮かぶ', /毎秒 ×/.test(await ev(`[...document.querySelectorAll('.float')].map(e => e.textContent).join(' ')`)));
+check('値段はどの候補も同じで、選ぶたびに上がる', await ev(`(() => { const s = AM.makeDefault(); s.n = AM.D(1e6); const c0 = AM.growCost(s); s.offers = [{ t: 'add', i: 0 }, { t: 'add', i: 1 }, { t: 'all' }]; AM.pick(s, 0); const c1 = AM.growCost(s); s.offers = [{ t: 'all' }, { t: 'add', i: 1 }, { t: 'add', i: 0 }]; AM.pick(s, 0); return c1.gt(c0) && AM.growCost(s).gt(c1); })()`));
+check('値段が半分の候補で、3 回だけ値段が半分になる', await ev(`(() => { const s = AM.makeDefault(); s.n = AM.D(1e9); s.offers = [{ t: 'cheap' }, { t: 'add', i: 0 }, { t: 'add', i: 1 }]; AM.pick(s, 0); const full = AM.D(5).mul(AM.D(AM.growRate(s)).pow(s.grown)); const ok = AM.growCost(s).eq(full.mul(0.5)); for (let i = 0; i < 3; i++) { s.offers[0] = { t: 'add', i: 0 }; AM.pick(s, 0); } return ok && s.cheap === 0 && AM.growCost(s).eq(AM.D(5).mul(AM.D(AM.growRate(s)).pow(s.grown))); })()`));
+check('いちばん小さい倍率の候補は、小さいものを上げる', await ev(`(() => { const s = AM.makeDefault(); s.n = AM.D(1e6); s.nums[0].v = AM.D(5); s.offers = [{ t: 'low' }, { t: 'add', i: 0 }, { t: 'all' }]; AM.pick(s, 0); return s.nums[1].v.eq(3) && s.nums[0].v.eq(5); })()`));
+check('おまかせは小さい倍率を上げる候補を選ぶ', await ev(`(() => { const s = AM.makeDefault(); s.nums[0].v = AM.D(5); s.offers = [{ t: 'add', i: 0 }, { t: 'add', i: 1 }, { t: 'cheap' }]; return AM.bestOffer(s) === 1; })()`));
+check('C〜F は決まった回数まで候補に出ない', await ev(`(() => { const s = AM.makeDefault(); for (let i = 0; i < 300; i++) { AM.rollOffers(s); if (s.offers.some(o => o.t === 'open')) return false; } return true; })()`));
+check('出始めてしばらくすると、C を使う候補が必ず出る', await ev(`(() => { const s = AM.makeDefault(); s.grown = 40; AM.rollOffers(s); return s.offers.some(o => o.t === 'open'); })()`));
+check('引き直すと候補が変わり、値段の半分を払う', await ev(`(() => { const s = AM.makeDefault(); s.n = AM.D(100); s.offers = [{ t: 'add', i: 0 }, { t: 'add', i: 0 }, { t: 'add', i: 0 }]; const c = AM.rerollCost(s); AM.reroll(s); return s.n.eq(AM.D(100).sub(c)) && c.eq(2.5) && s.grown === 0 && JSON.stringify(s.offers) !== JSON.stringify([{ t: 'add', i: 0 }, { t: 'add', i: 0 }, { t: 'add', i: 0 }]); })()`));
+check('候補はセーブから戻る', await ev(`(() => { const s = AM.makeDefault(); s.offers = [{ t: 'add2', i: 1 }, { t: 'low' }, { t: 'all' }]; s.cheap = 2; const r = AM.fromSave(JSON.parse(JSON.stringify(s))); return JSON.stringify(r.offers) === JSON.stringify(s.offers) && r.cheap === 2; })()`));
+check('壊れた候補のセーブは作り直す', await ev(`(() => { const r = AM.fromSave(Object.assign(JSON.parse(JSON.stringify(AM.makeDefault())), { offers: [{ t: 'add', i: 7 }, null, { t: 'x' }] })); return r.offers.length === 3 && r.offers.every(o => o.t !== 'x' && (o.i === undefined || o.i < r.open)); })()`));
+// おまかせは押し続けると続けて選べる。離したあとの click で余分に選ばない
 await ev(`__am.s.n = AM.D('5e8'); __am.render(true)`);
 {
-    const p = await ev(`(() => { const r = document.querySelector('#num-list .factor:nth-of-type(3) .buy1').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-    const l1 = await ev(`__am.s.nums[1].b`);
+    const p = await ev(`(() => { const r = document.getElementById('pick-best').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const l1 = await ev(`__am.s.grown`);
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p[0], y: p[1], button: 'left', buttons: 1, clickCount: 1 });
     await sleep(1200);
-    const mid = await ev(`__am.s.nums[1].b`);
+    const mid = await ev(`__am.s.grown`);
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p[0], y: p[1], button: 'left', buttons: 0, clickCount: 1 });
     await sleep(300);
-    const l2 = await ev(`__am.s.nums[1].b`);
-    check('押し続けると続けて買える', mid - l1 >= 5, `${l1} -> ${mid}`);
-    check('離すと止まり、余分に買わない', l2 === mid, `${mid} -> ${l2}`);
+    const l2 = await ev(`__am.s.grown`);
+    check('押し続けると続けて選べる', mid - l1 >= 5, `${l1} -> ${mid}`);
+    check('離すと止まり、余分に選ばない', l2 === mid, `${mid} -> ${l2}`);
     await sleep(400);
-    check('止まったあとも続けて買わない', (await ev(`__am.s.nums[1].b`)) === l2);
+    check('止まったあとも続けて選ばない', (await ev(`__am.s.grown`)) === l2);
 }
-await ev(`__am.s.n = AM.D(500); __am.render(true)`);
-await click('#num-list .factor:nth-of-type(5) .f-open');
+await ev(`__am.s.n = AM.D(500); __am.s.offers = [{ t: 'add', i: 0 }, { t: 'open' }, { t: 'all' }]; __am.render(true)`);
+await click('#offers .offer:nth-child(2)');
 check('C を使えるようにできる', (await ev(`__am.s.open`)) === 3);
 check('C で実績が手に入る', await ev(`__am.step(), !!__am.s.ach.k3`));
 await shot('390x844-bal');
@@ -358,7 +367,7 @@ await ev(`Object.keys(__am.s.auto).forEach(k => __am.s.auto[k] = false); __am.sw
 const pos = [];
 for (const v of ['9', '12', '9', '1234', '9', '1234']) {
     await ev(`__am.s.nums[0].v = AM.D('${v}'); __am.s.nums[0].b = Number('${v}') > 100 ? 1234 : 9; __am.render(true)`);
-    pos.push(await ev(`JSON.stringify([...document.querySelectorAll('#formula .fx-total, #formula .fx-item:nth-child(2), .factor .f-lv, .factor .buy1')].slice(0, 6).map(e => Math.round(e.getBoundingClientRect().x)))`));
+    pos.push(await ev(`JSON.stringify([...document.querySelectorAll('#formula .fx-total, #formula .fx-item:nth-child(2), #offers .offer, #reroll')].slice(0, 6).map(e => Math.round(e.getBoundingClientRect().x)))`));
 }
 check('桁が戻っても並びが動かない', pos[3] === pos[4] && pos[4] === pos[5], pos.join(' / '));
 
