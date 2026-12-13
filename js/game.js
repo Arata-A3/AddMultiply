@@ -379,10 +379,15 @@
     const lv = (s, id) => s.up[id] || 0;
     function step(s) { return D(2).pow(lv(s, 'c_step')).mul(Decimal.pow(10, worldEffectLog(s, 'solo'))).mul(floorHas(s, 'f_step') ? 10 : 1); }
     function growRate(s) { return floorHas(s, 'f_base') ? 1.16 : GROW_RATE; }
-    function growCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)).mul(s.cheap > 0 ? 0.5 : 1); }
+    // 段 1 の壁: この回のレベルアップが wallAt 回を超えると、1 回ごとに値段がさらに ×WALL_RATE になる。
+    // 壁は星のかけらに換えた回数だけ後ろにずれる
+    const WALL_AT = 60, WALL_STEP = 15, WALL_RATE = 1.15;
+    function wallAt(s) { return WALL_AT + WALL_STEP * s.layers[1].count; }
+    function wallMul(s) { return D(WALL_RATE).pow(Math.max(0, s.grown - wallAt(s))); }
+    function growCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)).mul(wallMul(s)).mul(s.cheap > 0 ? 0.5 : 1); }
     // この回で倍率を上げる 1 つ分の量
     function runStep(s) { return step(s).mul(1 + s.bonus); }
-    function rerollCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)).mul(0.5); }
+    function rerollCost(s) { return D(GROW_BASE).mul(D(growRate(s)).pow(s.grown)).mul(wallMul(s)).mul(0.5); }
     function logNumProduct(s) {
         let l = 0;
         for (let i = 0; i < s.open; i++) l += s.nums[i].v.log10();
@@ -770,7 +775,7 @@
         Decimal, D, toDec, SAVE_VERSION, NUM_NAMES, NUM_COUNT, NUM_START, LAYERS, LAYER0, UPGRADES, UP,
         CARD_VALUES, SLOT_MAX, OPS, ACHIEVEMENTS, ACH_MULT, HIST_MAX, WORLD_RULES, WR, WORLD_MAX, FLOORS, FLOOR_MULT,
         worldLog, worldEffectLog, worldSlots, worldStep, setWorldRule, makeWorld, floorHas, floorOpt, floorCost, buildFloor, canSwitchFloor, switchFloor, towerLog, growRate, gainMult, autoCalc,
-        makeDefault, fromSave, lv, step, growCost, rerollCost, openLimit, OFFER_KINDS, CHEAP_N, GROW_UP, runStep, rollOffers, offerScore, bestOffer, pick, reroll, logNumProduct, evalExpr, exprValue, activeExpr, bestExpr,
+        makeDefault, fromSave, lv, step, growCost, rerollCost, openLimit, OFFER_KINDS, CHEAP_N, GROW_UP, WALL_RATE, WALL_STEP, wallAt, runStep, rollOffers, offerScore, bestOffer, pick, reroll, logNumProduct, evalExpr, exprValue, activeExpr, bestExpr,
         logMult, logProduction, production, growRatio, logN, smallest, autoGrow,
         cardCost, buyCard, slotCost, buySlot, handCount, placeCard, removeCard, toggleOp, clearExpr,
         pendingGain, nextGainLog, canPrestige, prestige, tick, runAutos, catchUp,
