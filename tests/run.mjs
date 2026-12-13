@@ -94,12 +94,12 @@ check('案内が出る', (await ev(`document.getElementById('guide-text').textCo
 // 数が 1e9 に届くと、演算の説明が開く
 await ev(`__am.s.n = AM.D('2e9'); __am.step()`);
 await sleep(300);
-check('段が開いたら説明を出す', await ev(`document.getElementById('dlg-layer').open && /演算/.test(document.getElementById('layer-title').textContent)`));
+check('段が開いたら説明を出す', await ev(`document.getElementById('dlg-layer').open && /星のかけら/.test(document.getElementById('layer-title').textContent)`));
 await sleep(450);
 await shot('390x844-layer');
 await click('#layer-close');
 check('説明を閉じられる', !(await ev(`document.getElementById('dlg-layer').open`)));
-check('案内が演算に進むのを勧める', /演算に進/.test(await ev(`document.getElementById('guide-text').textContent`)));
+check('案内が演算に進むのを勧める', /星のかけらに換え/.test(await ev(`document.getElementById('guide-text').textContent`)));
 await ev(`__am.s = AM.fromSave(JSON.parse(JSON.stringify(AM.makeDefault()))); __am.render(true)`);
 
 // 2. 均衡: 掛ける数を育てる
@@ -243,7 +243,7 @@ await pre(`if (!sessionStorage.getItem('away')) { sessionStorage.setItem('away',
 await open(URL0, 1500);
 await pre(null);
 check('離れていた 1 時間の分が入る', (await ev(`__am.s.n.toNumber()`)) > before * 10);
-check('留守の間のまとめを出す', await ev(`document.getElementById('dlg-away').open && /数/.test(document.getElementById('away-rows').textContent)`));
+check('留守の間のまとめを出す', await ev(`document.getElementById('dlg-away').open && /エネルギー/.test(document.getElementById('away-rows').textContent)`));
 await sleep(450);
 await shot('390x844-away');
 await click('#away-close');
@@ -276,7 +276,7 @@ check('セーブコードを読み込める', Math.abs((await ev(`__am.s.n.log10
 await ev(`document.querySelectorAll('dialog[open]').forEach(d => d.close())`);
 await click('#snaps-open');
 await sleep(450);
-check('予備の一覧に読み込む前がある', await ev(`document.getElementById('dlg-snaps').open && /読み込む前/.test(document.getElementById('snap-list').textContent) && /数 /.test(document.getElementById('snap-list').textContent)`));
+check('予備の一覧に読み込む前がある', await ev(`document.getElementById('dlg-snaps').open && /読み込む前/.test(document.getElementById('snap-list').textContent) && /エネルギー /.test(document.getElementById('snap-list').textContent)`));
 await shot('390x844-snaps');
 await ev(`[...document.querySelectorAll('#snap-list li')].find(li => /読み込む前/.test(li.textContent)).querySelector('button').click()`);
 await sleep(450);
@@ -342,7 +342,7 @@ check('先の状態でもエラーが出ない', errors.length === 0, errors.joi
 const all = await ev(`(() => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) { if (!w.currentNode.parentElement.closest('#formula, script')) out.push(w.currentNode.textContent); } document.querySelectorAll('[aria-label],[title],[placeholder]').forEach(e => out.push(e.getAttribute('aria-label') || '', e.getAttribute('title') || '', e.getAttribute('placeholder') || '')); return out.join(' '); })()`);
 check('絵文字がない', !/\p{Extended_Pictographic}/u.test(all.replace(/[©®™↔←↑→↓]/g, '')));
 check('括弧がない', !/[（(]/.test(all), (all.match(/.{0,15}[（(].{0,15}/) || [''])[0]);
-check('画面の文に前の言葉が残っていない', !/因子|かけら|結晶|銀河/.test(all + readFileSync(join(ROOT, 'js/game.js'), 'utf8').replace(/\/\/.*$/gm, '')), (all.match(/.{0,10}(因子|かけら|結晶|銀河).{0,10}/) || [''])[0]);
+check('画面の文に前の言葉が残っていない', !/均衡|演算|分割|掛ける数|掛けた数|決まり|予備|世界|因子|結晶|銀河/.test(all + readFileSync(join(ROOT, 'js/game.js'), 'utf8').replace(/\/\/.*$/gm, '')), (all.match(/.{0,10}(均衡|演算|分割|掛ける数|掛けた数|決まり|予備|世界|因子|結晶|銀河).{0,10}/) || [''])[0]);
 // 数の桁が増えても枠が動かない
 await ev(`__am.switchTab('bal')`);
 const w = [];
@@ -366,7 +366,7 @@ check('分割と塔のタブが出る', await ev(`!document.querySelector('[data
 check('上に 3 つの段のボタンが出る', (await ev(`[...document.querySelectorAll('#prestige-bar .pb')].filter(e => !e.hidden).length`)) === 3);
 check('世界が 4 つ出る', (await ev(`[...document.querySelectorAll('#worlds .world')].filter(e => !e.hidden && !e.classList.contains('locked')).length`)) === 4);
 check('同じ決まりの小さい世界は効かないと出る', (await ev(`document.querySelectorAll('#worlds .w-eff.off').length`)) === 1);
-check('式の上に世界と塔の掛け算が出る', await ev(`/世界/.test(document.getElementById('formula').textContent) && /塔/.test(document.getElementById('formula').textContent)`));
+check('式の上に世界と塔の掛け算が出る', await ev(`/惑星/.test(document.getElementById('formula').textContent) && /塔/.test(document.getElementById('formula').textContent)`));
 await shot('390x844-split');
 check('決まりのある世界は、選ぶボタンを畳む', await ev(`document.querySelector('#worlds .world:nth-child(1) .w-rules').hidden`));
 await click('#worlds .world:nth-child(1) .w-change');
@@ -390,7 +390,7 @@ check('建てたあと次の階のボタンが動く', await ev(`!!document.quer
 // 分割に進めるようになったばかり
 await ev(`(() => { const s = AM.makeDefault(); s.seen = 2; s.layers[1].count = 3; s.n = AM.D('1e31'); __am.s = s; __am.switchTab('split'); })()`);
 await sleep(150);
-check('世界の決まりを選ぶよう案内する', await ev(`/世界の決まり/.test(document.getElementById('guide-text').textContent)`));
+check('世界の決まりを選ぶよう案内する', await ev(`/惑星の環境/.test(document.getElementById('guide-text').textContent)`));
 await click('#worlds .world:nth-child(1) .w-rules [data-r="plain"]');
 check('決まりを選ぶと世界が動き出す', await ev(`__am.s.worlds[0] && __am.s.worlds[0].rule === 'plain'`));
 await click('#prestige-bar .pb:nth-child(2)');
