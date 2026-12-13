@@ -44,11 +44,15 @@ function run(kind) {
                     if (pick[0] === 'slot') AM.buySlot(s); else AM.buyCard(s, pick[0]);
                     bought = true;
                 }
+                // カードを強くする: smart は式に多く使っている数字、それ以外はいちばん安い数字
+                const vs = Object.keys(s.cards).map(Number).filter((v) => s.cards[v] > 0);
+                const up = kind === 'smart' ? AM.bestCardUp(s) : vs.sort((a, b) => AM.cardUpCost(s, a).cmp(AM.cardUpCost(s, b)))[0];
+                if (process.env.NOUP !== '1' && up && AM.buyCardUp(s, up)) bought = true;
             }
             const all = [];
             for (const [v, c] of Object.entries(s.cards)) for (let i = 0; i < c; i++) all.push(Number(v));
-            const use = all.sort((a, b) => b - a).slice(0, s.slots);
-            if (kind === 'smart') { const b = AM.bestExpr(use); s.expr = { cards: b.cards, ops: b.ops }; }
+            const use = all.sort((a, b) => AM.cardVal(s, b) - AM.cardVal(s, a)).slice(0, s.slots);
+            if (kind === 'smart') { const b = AM.bestHand(s); s.expr = { cards: b.cards, ops: b.ops }; }
             else s.expr = { cards: use, ops: use.slice(1).map(() => '×') };
         }
         // 世界と種
