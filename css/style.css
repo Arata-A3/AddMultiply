@@ -97,7 +97,10 @@ textarea, input { user-select: text; -webkit-user-select: text; }
     position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 10px 8px; border-radius: 10px; overflow: hidden;
     background: var(--panel); box-shadow: var(--shadow); font-size: 13px; font-weight: 600; min-height: 46px; flex-shrink: 0;
 }
-.guide.link { cursor: pointer; }
+.guide { cursor: pointer; }
+.guide-closed { flex: 1; color: var(--muted); }
+.guide.open .guide-closed, .guide:not(.open) .guide-text { display: none; }
+.guide:not(.open) { min-height: 0; padding-top: 8px; padding-bottom: 10px; }
 .guide.link .guide-text { text-decoration: underline; text-underline-offset: 3px; }
 .guide-ic { color: var(--accent); display: grid; place-items: center; }
 .guide-text { flex: 1; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

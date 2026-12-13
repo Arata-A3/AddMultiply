@@ -91,6 +91,10 @@ const swCache = /CACHE = '([^']+)'/.exec(readFileSync(join(ROOT, 'sw.js'), 'utf8
 check('sw.js の保存名が版と同じ', swCache === 'addmultiply-v' + appVer, swCache);
 check('はじめは演算のタブが出ていない', await ev(`document.querySelector('[data-tab=calc]').hidden`));
 check('案内が出る', (await ev(`document.getElementById('guide-text').textContent`)).length > 5);
+check('案内ははじめ閉じている', await ev(`!document.getElementById('guide').classList.contains('open') && getComputedStyle(document.getElementById('guide-text')).display === 'none'`));
+await click('#guide');
+check('ヒントを押すと案内が開く', await ev(`document.getElementById('guide').classList.contains('open') && getComputedStyle(document.getElementById('guide-text')).display !== 'none'`));
+await shot('390x844-hint');
 // 数が 1e9 に届くと、演算の説明が開く
 await ev(`__am.s.n = AM.D('2e9'); __am.step()`);
 await sleep(300);
