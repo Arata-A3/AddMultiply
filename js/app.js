@@ -1,7 +1,7 @@
 // AddMultiply の画面
 (function () {
     'use strict';
-    const APP_VERSION = '2.6';
+    const APP_VERSION = '2.7';
     const { D, LAYERS, UPGRADES, NUM_NAMES, NUM_COUNT } = AM;
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -39,6 +39,9 @@
         calc: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8.5h3.5M9.75 6.75v3.5M13.5 8.5H17M8.5 14.5l2.5 2.5M11 14.5l-2.5 2.5M13.5 15.75H17"/>',
         worlds: '<circle cx="7.5" cy="7.5" r="4"/><circle cx="16.5" cy="7.5" r="4"/><circle cx="7.5" cy="16.5" r="4"/><circle cx="16.5" cy="16.5" r="4"/>',
         tower: '<path d="M7 21V9l5-5 5 5v12"/><path d="M4 21h16M10 12h4M10 16h4"/>',
+        planet: '<circle cx="12" cy="12" r="5.5"/><path d="M3.5 15.5c-1.5 2 .5 3 4 2s8.5-4 11-6.5 2.5-4.5-.5-4"/>',
+        pin: '<path d="M9 3h6l-1 6 3 3H7l3-3z"/><path d="M12 12v9"/>',
+        auto: '<path d="M20 11a8 8 0 0 0-14.3-4.3L4 8.5"/><path d="M4 4v4.5h4.5"/><path d="M4 13a8 8 0 0 0 14.3 4.3L20 15.5"/><path d="M20 20v-4.5h-4.5"/>',
         medal: '<circle cx="12" cy="15" r="6"/><path d="M8.5 10.2L6 3h4l2 5 2-5h4l-2.5 7.2"/><path d="M12 12.5v5"/>',
     };
     function icon(name) {
@@ -450,17 +453,27 @@
           </div>`;
         $('tower-go').addEventListener('click', () => doPrestige(3));
         const list = $('floors');
+        // 階ごとのアイコン: 効く先の絵と、効き方のしるし（自動・倍・残す・増える・ゆるくなる）
+        const FLOOR_IC = {
+            f_calc: ['calc', 'auto'], f_seed: ['worlds', '×3'], f_auto: ['worlds', 'auto'], f_mem: ['worlds', 'pin'],
+            f_world: ['planet', 'up'], f_base: ['max', 'down'], f_light: ['tower', 'up'], f_top: ['flag', ''],
+        };
+        const floorIcon = (id) => {
+            const [m, b] = FLOOR_IC[id] || ['tower', ''];
+            const badge = !b ? '' : ICON_PATHS[b] ? `<span class="fl-badge">${icon(b)}</span>` : `<span class="fl-badge fl-badge-t">${b}</span>`;
+            return `<span class="fl-ic">${icon(m)}${badge}</span>`;
+        };
         const rows = AM.FLOORS.map((f, i) => {
             const el = document.createElement('div');
             el.className = 'floor';
-            el.innerHTML = `<span class="fl-no num">${i + 1} 階</span><span class="fl-text"><b>${esc(f.name)}</b><small>${esc(f.desc)}</small></span><span class="fl-state num"></span><button type="button" class="btn fl-build"><span>建てる</span><span class="num">${fmtSmall(f.cost)} 石</span></button>`;
+            el.innerHTML = `<span class="fl-no num">${i + 1} 階</span><span class="fl-main">${floorIcon(f.id)}<span class="fl-text"><b>${esc(f.name)}</b><small>${esc(f.desc)}</small></span></span><span class="fl-state num"></span><button type="button" class="btn fl-build"><span>建てる</span><span class="num">${fmtSmall(f.cost)} 石</span></button>`;
             const b = el.querySelector('.fl-build');
             b.addEventListener('click', () => {
                 if (s.floors !== i || !AM.buildFloor(s)) return;
                 Sound.prestige(3);
                 flash(el, 'bump');
                 burst(3, b);
-                notify(`${f.name}を建てました`);
+                notify(`${i + 1} 階「${f.name}」を建てました`);
                 syncSwitches();
                 render(true);
                 saveGame();
