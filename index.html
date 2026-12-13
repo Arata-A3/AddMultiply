@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>AddMultiply</title>
-<meta name="description" content="掛ける数をそろえて育て、数のカードと + × で式を組み、決まりの違う世界を並べ、塔を建てる。考えるほど速く、数が果てしなく大きくなる放置ゲーム。">
+<meta name="description" content="倍率をそろえて上げ、数字のカードと + × で式を組み、環境の違う惑星を並べ、塔を建てる。考えるほど速く、エネルギーが果てしなく大きくなる放置ゲーム。">
 <meta name="theme-color" content="#14131c">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="AddMultiply">
 <meta property="og:title" content="AddMultiply">
-<meta property="og:description" content="掛ける数をそろえて育て、数のカードと + × で式を組み、決まりの違う世界を並べ、塔を建てる。考えるほど速く、数が果てしなく大きくなる放置ゲーム。">
+<meta property="og:description" content="倍率をそろえて上げ、数字のカードと + × で式を組み、環境の違う惑星を並べ、塔を建てる。考えるほど速く、エネルギーが果てしなく大きくなる放置ゲーム。">
 <meta property="og:url" content="https://arata-a3.github.io/AddMultiply/">
 <meta property="og:image" content="https://arata-a3.github.io/AddMultiply/og-image.png">
 <meta property="og:image:width" content="512">
@@ -20,16 +20,16 @@
 <meta property="og:locale" content="ja_JP">
 <meta name="twitter:card" content="summary">
 <script>try { const a = JSON.parse(localStorage.getItem('addmultiply_save') || '{}').appearance; if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a; } catch (e) { }</script>
-<link rel="stylesheet" href="css/style.css?v=2.5">
+<link rel="stylesheet" href="css/style.css?v=2.6">
 </head>
 <body>
 <div id="app">
   <header class="top">
     <div class="brand"><img class="logo" src="icon.svg" alt="" width="34" height="34"><h1>AddMultiply</h1></div>
     <div class="main-num">
-      <div class="label">数</div>
+      <div class="label">エネルギー</div>
       <div class="value num" id="n-val">0</div>
-      <div class="rate"><button type="button" class="spark" id="spark" aria-label="最近 3 分の数の伸び。押すとグラフを開きます"></button>毎秒 <span class="num" id="n-rate">0</span></div>
+      <div class="rate"><button type="button" class="spark" id="spark" aria-label="最近 3 分のエネルギーの伸び。押すとグラフを開きます"></button>毎秒 <span class="num" id="n-rate">0</span></div>
     </div>
     <div class="formula" id="formula" aria-label="生産の式"></div>
   </header>
@@ -38,9 +38,9 @@
   <div class="guide" id="guide" hidden><span class="guide-ic" data-icon="right"></span><span class="guide-text" id="guide-text"></span><span class="guide-bar"><span id="guide-fill"></span></span></div>
 
   <nav class="tabs" id="tabs" role="tablist">
-    <button type="button" class="tab" data-tab="bal" role="tab"><span data-icon="balance"></span><span>均衡</span></button>
-    <button type="button" class="tab" data-tab="calc" role="tab"><span data-icon="calc"></span><span>演算</span></button>
-    <button type="button" class="tab" data-tab="split" role="tab"><span data-icon="worlds"></span><span>分割</span></button>
+    <button type="button" class="tab" data-tab="bal" role="tab"><span data-icon="balance"></span><span>倍率</span></button>
+    <button type="button" class="tab" data-tab="calc" role="tab"><span data-icon="calc"></span><span>カード</span></button>
+    <button type="button" class="tab" data-tab="split" role="tab"><span data-icon="worlds"></span><span>惑星</span></button>
     <button type="button" class="tab" data-tab="tower" role="tab"><span data-icon="tower"></span><span>塔</span></button>
     <button type="button" class="tab" data-tab="ach" role="tab"><span data-icon="medal"></span><span>実績</span></button>
     <button type="button" class="tab" data-tab="graph" role="tab"><span data-icon="chart"></span><span>グラフ</span></button>
@@ -50,9 +50,9 @@
   <main id="panes">
     <section class="pane" id="pane-bal">
       <div class="pane-head">
-        <p class="hint">掛ける数をすべて掛けた分だけ、上の数が毎秒増えます。育てる値段はどの数も同じで、育てるたびに上がります。今の値段は <b class="num" id="grow-cost"></b> です。</p>
+        <p class="hint">倍率をすべて掛けた分だけ、上のエネルギーが毎秒増えます。レベルアップの値段はどの倍率も同じで、上げるたびに高くなります。今の値段は <b class="num" id="grow-cost"></b> です。</p>
         <div class="head-actions">
-          <label class="switch" id="auto-buy-wrap" hidden><input type="checkbox" id="auto-buy"><span>自動で育てる</span></label>
+          <label class="switch" id="auto-buy-wrap" hidden><input type="checkbox" id="auto-buy"><span>自動レベルアップ</span></label>
         </div>
       </div>
       <div class="factor-list" id="num-list"></div>
@@ -63,7 +63,7 @@
     <section class="pane" id="pane-graph">
       <div class="card">
         <div class="g-head">
-          <h2>数の伸び</h2>
+          <h2>エネルギーの伸び</h2>
           <div class="seg" id="seg-range" role="group" aria-label="見る長さ">
             <button type="button" data-v="10m">10 分</button><button type="button" data-v="1h">1 時間</button><button type="button" data-v="all">全部</button>
           </div>
@@ -73,8 +73,8 @@
         <p class="hint" id="g-note"></p>
       </div>
       <div class="card">
-        <h2>掛ける数の大きさ</h2>
-        <p class="hint">いちばん大きい数を端までとして比べます。</p>
+        <h2>倍率の大きさ</h2>
+        <p class="hint">いちばん大きい倍率を端までとして比べます。</p>
         <div class="g-bars" id="g-bars"></div>
       </div>
     </section>
@@ -108,7 +108,7 @@
           <button type="button" data-v="off"><b>鳴らさない</b></button>
         </div>
         <label class="vol"><span>音の大きさ</span><input type="range" id="volume" min="0" max="100" step="5" value="50"><span class="num" id="volume-val">50</span></label>
-        <p class="hint">育てる・強化のボタンは、押し続けると続けて買えます。</p>
+        <p class="hint">レベルアップ・ショップのボタンは、押し続けると続けて買えます。</p>
       </div>
       <div class="card">
         <h2>記録</h2>
@@ -116,25 +116,25 @@
       </div>
       <div class="card" id="save-card">
         <h2>セーブ</h2>
-        <p class="hint">自動で保存し、予備も残しています。ブラウザのデータを消すときや、別の端末で続けるときは書き出してください。</p>
+        <p class="hint">自動で保存し、バックアップも残しています。ブラウザのデータを消すときや、別の端末で続けるときは書き出してください。</p>
         <p class="save-info"><b id="save-exported"></b><span id="save-keep"></span></p>
         <div class="btn-row">
           <button type="button" class="btn" id="save-now"><span data-icon="save"></span>今すぐ保存</button>
           <button type="button" class="btn" id="export-file"><span data-icon="download"></span>ファイルに書き出す</button>
           <button type="button" class="btn" id="copy-code"><span data-icon="copy"></span>セーブコードをコピー</button>
           <button type="button" class="btn" id="import-open"><span data-icon="upload"></span>読み込む</button>
-          <button type="button" class="btn" id="snaps-open"><span data-icon="history"></span>予備から戻す</button>
+          <button type="button" class="btn" id="snaps-open"><span data-icon="history"></span>バックアップから戻す</button>
         </div>
       </div>
       <div class="card danger">
         <h2>はじめから</h2>
-        <p class="hint">すべての進み具合を消して、最初からやり直します。消す前の状態は、セーブの「予備から戻す」で戻せます。</p>
+        <p class="hint">すべての進み具合を消して、最初からやり直します。消す前の状態は、セーブの「バックアップから戻す」で戻せます。</p>
         <button type="button" class="btn btn-danger" id="hard-reset"><span data-icon="reset"></span>すべて消してやり直す</button>
       </div>
     </section>
   </main>
 
-  <footer class="foot"><button type="button" class="version" id="version">v2.5</button></footer>
+  <footer class="foot"><button type="button" class="version" id="version">v2.6</button></footer>
 </div>
 
 <dialog class="dlg" id="dlg-confirm">
@@ -159,8 +159,8 @@
 
 
 <dialog class="dlg" id="dlg-snaps">
-  <h2>予備から戻す</h2>
-  <p class="hint">選んだときの状態に戻します。今の進み具合も予備に残すので、あとからまた戻せます。</p>
+  <h2>バックアップから戻す</h2>
+  <p class="hint">選んだときの状態に戻します。今の進み具合もバックアップに残すので、あとからまた戻せます。</p>
   <ul class="snap-list" id="snap-list"></ul>
   <div class="btn-row end"><button type="button" class="btn" id="snaps-close">閉じる</button></div>
 </dialog>
@@ -174,7 +174,7 @@
 <dialog class="dlg" id="dlg-layer">
   <h2 id="layer-title"></h2>
   <div class="flow" id="layer-flow">
-    <div class="flow-box"><b>今の数</b><small id="layer-lose"></small></div>
+    <div class="flow-box"><b>今のエネルギー</b><small id="layer-lose"></small></div>
     <div class="flow-arrow" data-icon="right"></div>
     <div class="flow-box flow-get"><span class="flow-ic" id="layer-ic"></span><b id="layer-get"></b></div>
   </div>
@@ -191,11 +191,11 @@
 
 <div class="toast" id="toast" popover="manual"></div>
 
-<script src="lib/break_infinity.min.js?v=2.5"></script>
-<script src="js/game.js?v=2.5"></script>
-<script src="js/save-store.js?v=2.5"></script>
-<script src="js/version-history.js?v=2.5"></script>
-<script src="js/sound.js?v=2.5"></script>
-<script src="js/app.js?v=2.5"></script>
+<script src="lib/break_infinity.min.js?v=2.6"></script>
+<script src="js/game.js?v=2.6"></script>
+<script src="js/save-store.js?v=2.6"></script>
+<script src="js/version-history.js?v=2.6"></script>
+<script src="js/sound.js?v=2.6"></script>
+<script src="js/app.js?v=2.6"></script>
 </body>
 </html>

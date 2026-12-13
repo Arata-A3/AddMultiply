@@ -41,23 +41,23 @@
     // 手に入る量 = floor((数の桁 / req)^pow)。exp があるときは floor(10^((数の桁 - req) / exp))（桁が増えるほど倍々に増える）。
     const LAYERS = [
         null,
-        { key: 'calc', name: '演算', sub: '式を組む', cur: '点', req: 9, pow: 3 },
-        { key: 'split', name: '分割', sub: '世界を分ける', cur: '種', req: 30, pow: 3 },
-        { key: 'tower', name: '塔', sub: '階を建てる', cur: '石', req: 120, exp: 60 },
+        { key: 'calc', name: 'カード', sub: '式を組む', cur: '星のかけら', short: 'かけら', req: 9, pow: 3 },
+        { key: 'split', name: '惑星', sub: '惑星を育てる', cur: '惑星の核', short: '核', req: 30, pow: 3 },
+        { key: 'tower', name: '塔', sub: '階を建てる', cur: '石', short: '石', req: 120, exp: 60 },
     ];
-    const LAYER0 = { name: '均衡', sub: '数をそろえる' };
+    const LAYER0 = { name: '倍率', sub: '倍率をそろえる' };
 
     // ---- 強化（点で買う） ----
     const UPGRADES = [
-        { id: 'c_step', layer: 1, name: '育てる量を増やす', max: Infinity, cost: (L) => D(2).pow(L), desc: (L) => `1 回育てると増える量が ×2 になる。今は 1 回で +${fmtPlain(2 ** L)}` },
-        { id: 'c_auto', layer: 1, name: '自動で育てる', max: 1, cost: () => D(6), desc: () => 'いちばん小さい数から、自動で育て続ける。使える数も自動で増やす' },
-        { id: 'c_more', layer: 1, name: '掛ける数を増やす', max: 2, cost: (L) => D([12, 60][L] || 1e9), desc: (L) => (L < 2 ? `F の次に、掛ける数 ${NUM_NAMES[6 + L]} がただで使えるようになる` : 'G と H を使える') },
-        { id: 'c_head', layer: 1, name: '先に進んでおく', max: 5, cost: (L) => D(4).mul(D(3).pow(L)), desc: (L) => `演算に進んだあと、最初から数を持って始める。今は ${fmtPlain(headStart(L))}` },
-        { id: 'c_autoP', layer: 1, name: '自動で演算に進む', max: 1, cost: () => D(40), desc: () => '手に入る点が今持っている点を超えたとき、または手に入る点がしばらく増えなくなったとき、自動で演算に進む' },
-        { id: 's_slot', layer: 2, name: '世界を増やす', max: 3, cost: (L) => D([2, 8, 40][L] || 1e9), desc: (L) => (L < 3 ? `世界の枠が ${L + 2} つになる` : '世界の枠は 4 つ') },
-        { id: 's_wstep', layer: 2, name: '世界の育つ量', max: Infinity, cost: (L) => D(2).pow(L), desc: () => '世界の中で 1 回育てると増える量が ×2 になる。点の強化「育てる量を増やす」も世界に効く' },
-        { id: 's_keepC', layer: 2, name: 'カードを残す', max: 1, cost: () => D(5), desc: () => '分割しても、カードと式の枠と式が残る' },
-        { id: 's_keepU', layer: 2, name: '点の強化を残す', max: 1, cost: () => D(15), desc: () => '分割しても、点の強化がすべて残る' },
+        { id: 'c_step', layer: 1, name: 'レベルアップで増える量', max: Infinity, cost: (L) => D(2).pow(L), desc: (L) => `1 レベルで増える量が ×2 になる。今は 1 レベルで +${fmtPlain(2 ** L)}` },
+        { id: 'c_auto', layer: 1, name: '自動レベルアップ', max: 1, cost: () => D(6), desc: () => 'いちばん小さい倍率から、自動でレベルアップし続ける。使える倍率も自動で増やす' },
+        { id: 'c_more', layer: 1, name: '倍率を増やす', max: 2, cost: (L) => D([12, 60][L] || 1e9), desc: (L) => (L < 2 ? `F の次に、倍率 ${NUM_NAMES[6 + L]} がただで使えるようになる` : 'G と H を使える') },
+        { id: 'c_head', layer: 1, name: '最初のエネルギー', max: 5, cost: (L) => D(4).mul(D(3).pow(L)), desc: (L) => `星のかけらに換えたあと、最初からエネルギーを持って始める。今は ${fmtPlain(headStart(L))}` },
+        { id: 'c_autoP', layer: 1, name: '自動で星のかけらに換える', max: 1, cost: () => D(40), desc: () => '手に入る星のかけらが今持っている数を超えたとき、または手に入る量がしばらく増えなくなったとき、自動で換える' },
+        { id: 's_slot', layer: 2, name: '惑星を増やす', max: 3, cost: (L) => D([2, 8, 40][L] || 1e9), desc: (L) => (L < 3 ? `惑星を ${L + 2} つまで持てる` : '惑星は 4 つまで') },
+        { id: 's_wstep', layer: 2, name: '惑星の育つ量', max: Infinity, cost: (L) => D(2).pow(L), desc: () => '惑星の中で 1 レベルで増える量が ×2 になる。星のかけらのショップの「レベルアップで増える量」も惑星に効く' },
+        { id: 's_keepC', layer: 2, name: 'カードを残す', max: 1, cost: () => D(5), desc: () => '惑星の核に換えても、カードと式の長さと式が残る' },
+        { id: 's_keepU', layer: 2, name: 'かけらのショップを残す', max: 1, cost: () => D(15), desc: () => '惑星の核に換えても、星のかけらのショップで買ったものがすべて残る' },
     ];
     const UP = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
     function headStart(L) { return L ? 10 ** (2 * L) : START_N; }
@@ -67,10 +67,10 @@
     // w = 世界の数の桁（log10）。効き目は w から決まる。
     const WORLD_MAX = 4;
     const WORLD_RULES = [
-        { id: 'plain', name: 'ふつうの世界', rule: '決まりなし。掛ける数は F まで使う', open: 6, rate: 1.18, gives: '本体の毎秒の生産が増える' },
-        { id: 'solo', name: 'A だけの世界', rule: '掛ける数は A だけ', open: 1, rate: 1.18, gives: '本体で 1 回育てると増える量が増える' },
-        { id: 'pair', name: '2 つの世界', rule: '掛ける数は A と B だけ', open: 2, rate: 1.18, gives: '演算に進んだときの点が増える' },
-        { id: 'steep', name: '険しい世界', rule: '育てる値段が 1 回ごとに ×1.6 になる', open: 6, rate: 1.6, gives: '分割したときの種が増える' },
+        { id: 'plain', name: '穏やかな星', rule: 'ふつうの環境。倍率は A〜F を使う', open: 6, rate: 1.18, gives: 'エネルギーの毎秒の生産が増える' },
+        { id: 'solo', name: 'A の星', rule: '倍率は A だけ', open: 1, rate: 1.18, gives: '倍率の 1 レベルで増える量が増える' },
+        { id: 'pair', name: '双子の星', rule: '倍率は A と B だけ', open: 2, rate: 1.18, gives: '手に入る星のかけらが増える' },
+        { id: 'steep', name: '荒れた星', rule: 'レベルアップの値段が 1 回ごとに ×1.6 になる', open: 6, rate: 1.6, gives: '手に入る惑星の核が増える' },
     ];
     const WR = Object.fromEntries(WORLD_RULES.map((r) => [r.id, r]));
     function makeWorld(rule = null) {
@@ -124,13 +124,13 @@
     // 階は下から順に建てる。建てた階 1 つごとに毎秒の生産 ×FLOOR_MULT。
     const FLOOR_MULT = 1e10;
     const FLOORS = [
-        { id: 'f_calc', name: '演算の階', cost: 1, desc: '自動でカード・式の枠・点の強化を買い、いちばん大きくなる式に並べる' },
-        { id: 'f_seed', name: '種の階', cost: 3, desc: '分割したときの種が ×3 になる' },
-        { id: 'f_auto', name: '分割の階', cost: 10, desc: '手に入る種が持っている種を超えたとき、または手に入る種がしばらく増えなくなったとき、自動で分割する' },
-        { id: 'f_mem', name: '記憶の階', cost: 30, desc: '塔を建てても、種の強化が残る' },
-        { id: 'f_world', name: '世界の階', cost: 50, desc: '世界の中で育つ量が ×1000 になる' },
-        { id: 'f_base', name: '土台の階', cost: 300, desc: '育てる値段の上がり方が、1 回ごとに ×1.18 から ×1.12 になる' },
-        { id: 'f_light', name: '光の階', cost: 1000, desc: '毎秒の生産が、持っている石の数の 10 乗倍になる' },
+        { id: 'f_calc', name: 'カード自動の階', cost: 1, desc: '自動でカード・式の長さ・星のかけらのショップを買い、いちばん大きくなる式に並べる' },
+        { id: 'f_seed', name: '核 ×3 の階', cost: 3, desc: '手に入る惑星の核が ×3 になる' },
+        { id: 'f_auto', name: '核の自動の階', cost: 10, desc: '手に入る惑星の核が今持っている数を超えたとき、または手に入る量がしばらく増えなくなったとき、自動で惑星の核に換える' },
+        { id: 'f_mem', name: '核のショップを残す階', cost: 30, desc: '石に換えても、惑星の核のショップで買ったものが残る' },
+        { id: 'f_world', name: '惑星 ×1000 の階', cost: 50, desc: '惑星の中で育つ量が ×1000 になる' },
+        { id: 'f_base', name: '値上がりを抑える階', cost: 300, desc: 'レベルアップの値段の上がり方が、1 回ごとに ×1.18 から ×1.12 になる' },
+        { id: 'f_light', name: '石で倍率の階', cost: 1000, desc: '毎秒の生産が、持っている石の数の 10 乗倍になる' },
         { id: 'f_top', name: 'てっぺん', cost: 20000, desc: '塔のいちばん上。毎秒の生産が 1e100 倍になる' },
     ];
     function floorHas(s, id) { const i = FLOORS.findIndex((f) => f.id === id); return i >= 0 && s.floors > i; }
@@ -153,28 +153,28 @@
     const ACH_MULT = 1.1;   // 実績 1 つごとに毎秒の生産に掛ける
     const lg = (s) => (s.n.gt(0) ? s.n.log10() : -Infinity);
     const ACHIEVEMENTS = [
-        { id: 'k3', name: '3 つを掛ける', desc: '掛ける数 C を使えるようにする', test: (s) => s.open >= 3 },
-        { id: 'even', name: '釣り合い', desc: '3 つ以上の掛ける数を、すべて同じ値にする', test: (s) => s.open >= 3 && s.nums.slice(0, s.open).every((x) => x.v.eq(s.nums[0].v)) && s.nums[0].v.gt(1) },
-        { id: 'n6', name: '百万', desc: '数を 1e6 にする', test: (s) => lg(s) >= 6 },
-        { id: 'k6', name: '6 つを掛ける', desc: '掛ける数 F を使えるようにする', test: (s) => s.open >= 6 },
-        { id: 'c1', name: 'はじめての演算', desc: '演算に進む', test: (s) => s.layers[1].count > 0 },
+        { id: 'k3', name: '3 つを掛ける', desc: '倍率 C を使えるようにする', test: (s) => s.open >= 3 },
+        { id: 'even', name: '釣り合い', desc: '3 つ以上の倍率を、すべて同じ値にする', test: (s) => s.open >= 3 && s.nums.slice(0, s.open).every((x) => x.v.eq(s.nums[0].v)) && s.nums[0].v.gt(1) },
+        { id: 'n6', name: '百万', desc: 'エネルギーを 1e6 にする', test: (s) => lg(s) >= 6 },
+        { id: 'k6', name: '6 つを掛ける', desc: '倍率 F を使えるようにする', test: (s) => s.open >= 6 },
+        { id: 'c1', name: 'はじめての星のかけら', desc: '星のかけらに換える', test: (s) => s.layers[1].count > 0 },
         { id: 'add', name: '足してから掛ける', desc: '式に + と × の両方を使い、答えを 6 以上にする', test: (s) => { const e = activeExpr(s); return e.ops.includes('+') && e.ops.includes('×') && exprValue(s) >= 6; } },
-        { id: 'auto', name: 'おまかせ', desc: '「自動で育てる」を手に入れる', test: (s) => s.up.c_auto > 0 },
+        { id: 'auto', name: 'おまかせ', desc: '「自動レベルアップ」を手に入れる', test: (s) => s.up.c_auto > 0 },
         { id: 'r100', name: '答えは 100', desc: '式の答えを 100 以上にする', test: (s) => exprValue(s) >= 100 },
-        { id: 'n25', name: '25 桁', desc: '数を 1e25 にする', test: (s) => lg(s) >= 25 },
-        { id: 'k8', name: '8 つを掛ける', desc: '掛ける数 H を使えるようにする', test: (s) => s.open >= 8 },
-        { id: 'c10', name: '演算を重ねる', desc: '演算に 10 回進む', test: (s) => s.layers[1].count >= 10 },
+        { id: 'n25', name: '25 桁', desc: 'エネルギーを 1e25 にする', test: (s) => lg(s) >= 25 },
+        { id: 'k8', name: '8 つを掛ける', desc: '倍率 H を使えるようにする', test: (s) => s.open >= 8 },
+        { id: 'c10', name: 'かけら集め', desc: '星のかけらに 10 回換える', test: (s) => s.layers[1].count >= 10 },
         { id: 'r1e4', name: '答えは 1 万', desc: '式の答えを 1e4 以上にする', test: (s) => exprValue(s) >= 1e4 },
-        { id: 'n50', name: '50 桁', desc: '数を 1e50 にする', test: (s) => lg(s) >= 50 },
+        { id: 'n50', name: '50 桁', desc: 'エネルギーを 1e50 にする', test: (s) => lg(s) >= 50 },
         { id: 'r1e6', name: '答えは百万', desc: '式の答えを 1e6 以上にする', test: (s) => exprValue(s) >= 1e6 },
-        { id: 'n100', name: '100 桁', desc: '数を 1e100 にする', test: (s) => lg(s) >= 100 },
-        { id: 's1', name: 'はじめての分割', desc: '分割する', test: (s) => s.layers[2].count > 0 },
-        { id: 'wfull', name: '4 つの世界', desc: '世界を 4 つすべて動かす', test: (s) => worldSlots(s) >= 4 && s.worlds.slice(0, 4).every((w) => w && w.rule) },
-        { id: 'w20', name: '大きな世界', desc: 'どれかの世界の数を 1e20 にする', test: (s) => s.worlds.some((w) => w && worldLog(w) >= 20) },
-        { id: 'n200', name: '200 桁', desc: '数を 1e200 にする', test: (s) => lg(s) >= 200 },
+        { id: 'n100', name: '100 桁', desc: 'エネルギーを 1e100 にする', test: (s) => lg(s) >= 100 },
+        { id: 's1', name: 'はじめての惑星の核', desc: '惑星の核に換える', test: (s) => s.layers[2].count > 0 },
+        { id: 'wfull', name: '4 つの惑星', desc: '惑星を 4 つすべて動かす', test: (s) => worldSlots(s) >= 4 && s.worlds.slice(0, 4).every((w) => w && w.rule) },
+        { id: 'w20', name: '大きな惑星', desc: 'どれかの惑星のエネルギーを 1e20 にする', test: (s) => s.worlds.some((w) => w && worldLog(w) >= 20) },
+        { id: 'n200', name: '200 桁', desc: 'エネルギーを 1e200 にする', test: (s) => lg(s) >= 200 },
         { id: 't1', name: '1 階', desc: '塔の 1 階を建てる', test: (s) => s.floors >= 1 },
         { id: 't4', name: '4 階', desc: '塔を 4 階まで建てる', test: (s) => s.floors >= 4 },
-        { id: 'n400', name: '400 桁', desc: '数を 1e400 にする', test: (s) => lg(s) >= 400 },
+        { id: 'n400', name: '400 桁', desc: 'エネルギーを 1e400 にする', test: (s) => lg(s) >= 400 },
         { id: 'top', name: 'てっぺん', desc: '塔のてっぺんを建てる', test: (s) => s.floors >= FLOORS.length },
     ];
     function achCount(s) { return ACHIEVEMENTS.reduce((n, a) => n + (s.ach[a.id] ? 1 : 0), 0); }
