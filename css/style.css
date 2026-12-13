@@ -328,6 +328,13 @@ button.ctile:hover { border-color: var(--danger); }
     padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
 }
 .fl-no { font-weight: 800; color: var(--muted); }
+.fl-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.fl-ic { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--l3) 18%, var(--panel2)); color: var(--l3); }
+.fl-ic > .ic { width: 20px; height: 20px; }
+.fl-badge { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 2px; border-radius: 9px; background: var(--l3); color: #fff; border: 2px solid var(--panel); }
+.fl-badge .ic { width: 11px; height: 11px; stroke-width: 3; }
+.fl-badge-t { font-size: 10px; font-weight: 800; line-height: 1; }
+.floor.future .fl-ic { filter: grayscale(.6); }
 .fl-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .fl-text small { color: var(--muted); font-size: 12px; }
 .fl-state { font-size: 13px; color: var(--muted); white-space: nowrap; }
